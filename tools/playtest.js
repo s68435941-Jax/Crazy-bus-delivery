@@ -103,7 +103,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       const t = Date.now(); let k = 0;
       while (Date.now() - t < 25000) {
         k++; const c = await p.evaluate(() => __bus.g.level.buses.map((b, i) => i).filter(i => __bus.g.canExit(i) && __bus.ents.some(e => e.id === i && e.st === 'lot')));
-        if (await p.locator('#dlg').isVisible()) { if (/全部送達|過關！/.test(await dlg(p))) { wins++; break; } await p.locator('#dB button').nth(k % 2).tap(); }
+        if (await p.locator('#dlg').isVisible()) { if (/全部送達|過關！|恭喜/.test(await dlg(p))) { wins++; break; } await p.locator('#dB button').nth(k % 2).tap(); }
         else if (k % 9 === 0 && await p.locator('#tUndo').isEnabled()) await p.locator('#tUndo').tap({ timeout: 500 }).catch(() => {});
         else if (c.length) { const q = await p.evaluate(i => { const e = __bus.ents.find(e => e.id === i), V = __bus.V; return e && [V.ox + e.x * V.u, V.top + (e.y - 8 * e.k) * V.u]; }, c[k * 7 % c.length]); if (q) await p.touchscreen.tap(q[0], q[1]); }
         bad += await p.evaluate(() => { const g = __bus.g, d = {}; if (g.timed) return g.left() + g.lostCount + g.head === g.level.queue.length && g.pid.length === g.queue.length && new Set(g.pid).size === g.pid.length ? 0 : 1; g.level.buses.forEach((b, i) => { if (g.inLot[i]) d[b.color] = (d[b.color] || 0) + b.cap; }); g.slots.forEach(v => { if (v) { const b = g.level.buses[v.bus]; d[b.color] = (d[b.color] || 0) + b.cap - v.filled; } }); g.queue.slice(g.head).forEach(c => { d[c] = (d[c] || 0) - 1; }); return Object.values(d).some(v => v) ? 1 : 0; });

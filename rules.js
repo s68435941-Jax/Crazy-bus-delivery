@@ -1,8 +1,8 @@
 /* 車資機制的所有數字都在這裡，要調難度只改這個檔 */
 (function (root) {
   const RULES = {
-    lastLevel: 100,         // 最後一關
-    congrats: { 100: '恭喜您完成\n職業司機大師考照' }, // 破這一關時的祝賀
+    lastLevel: 40,          // 最後一關
+    congrats: { 40: '恭喜您完成\n職業司機大師考照' }, // 破這一關時的祝賀
     finalLink: ['馬上去載人', 'https://www.capital-bus.com.tw/service/service_3.php'], // 最後一關破關後的按鈕
     hintLevels: 5,          // 前幾關顯示提示
     bossEvery: 5,           // 每幾關一個魔王關
