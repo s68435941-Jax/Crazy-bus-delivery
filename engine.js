@@ -5,6 +5,7 @@
   const LEN = { 4: 42, 6: 58, 10: 82 }; // 座位數 -> 車長
   const GARAGE = 40;                   // 車庫邊長
   const BASE_SLOTS = 4, EXTRA_SLOTS = 2;
+  const ROW = 18;                      // 一排站幾位乘客
   const RAD = Math.PI / 180;
 
   /* ---------- 幾何：有方向的矩形 {x,y,a(度),l,w} ---------- */
@@ -33,7 +34,8 @@
 
   /* ---------- 一局遊戲 ---------- */
   class Game {
-    constructor(level) {
+    /* timed: { wait, leaveGap, tools } 有給就啟用車資倒數 */
+    constructor(level, timed) {
       this.level = level;
       const n = level.buses.length;
       this.inLot = new Array(n).fill(true);
@@ -43,7 +45,12 @@
       this.head = 0;
       this.seq = 0;
       this.used = 0;
-      this.tools = { slot: 2, sort: 1, vip: 1 };
+      this.tools = timed ? Object.assign({}, timed.tools) : { slot: 2, sort: 1, vip: 1 };
+      this.spent = { slot: 0, sort: 0, vip: 0 };
+      this.timed = timed || null;
+      this.pid = this.queue.map((c, i) => i); // 每位乘客的編號，跟 queue 對齊
+      this.clock = 0; this.started = false; this.lastLeft = -99;
+      this.since = {}; this.boardedAt = {}; this.lost = {}; this.lostCount = 0;
       this.revealed = level.buses.map(b => !b.hidden);
       this.garageOf = new Array(n).fill(-1);
       level.garages.forEach((g, k) => g.ids.forEach(i => { this.garageOf[i] = k; }));
@@ -94,7 +101,7 @@
     }
     board() {
       const s = this.target();
-      if (s >= 0) { this.slots[s].filled++; this.head++; }
+      if (s >= 0) { this.slots[s].filled++; this.boardedAt[this.pid[this.head]] = this.clock; this.head++; }
       return s;
     }
     isFull(s) { const v = this.slots[s]; return !!v && v.filled === this.level.buses[v.bus].cap; }
@@ -104,9 +111,43 @@
     }
     won() { return !this.left(); }
     stuck() { return this.freeSlot() < 0 && this.target() < 0 && !this.won(); }
+    /* ---- 車資倒數 ---- */
+    spend(k) { this.tools[k]--; this.spent[k]++; this.used++; }
+    tick(dt) {
+      if (!this.timed || !this.started) return;
+      this.clock += dt;
+      for (let i = this.head; i < this.pid.length; i++) {
+        const p = this.pid[i];
+        if (i - this.head >= ROW) delete this.since[p]; else if (this.since[p] === undefined) this.since[p] = this.clock;
+      }
+    }
+    /* 前排第 i 位還願意等幾秒 */
+    patience(i) { const t = this.since[this.pid[this.head + i]]; return t === undefined ? this.timed.wait : Math.max(0, this.timed.wait - (this.clock - t)); }
+    /* 有人等到歸零就離開；正在上車、或他的車已經在路上就再等一下 */
+    expire() {
+      if (!this.timed || !this.started || this.target() >= 0 || this.clock - this.lastLeft < this.timed.leaveGap) return null;
+      for (let i = 0; i < Math.min(ROW, this.left()); i++) {
+        const c = this.queue[this.head + i];
+        if (this.patience(i) > 0 || this.slots.some(v => v && !v.arrived && this.level.buses[v.bus].color === c)) continue;
+        const at = this.head + i, id = this.pid[at];
+        this.queue.splice(at, 1); this.pid.splice(at, 1);
+        this.lost[id] = true; this.lostCount++; this.lastLeft = this.clock;
+        return { i, c };
+      }
+      return null;
+    }
+    /* 有乘客走掉後，這台車已經等不到人，可以直接開走 */
+    idle(s) {
+      const v = this.slots[s]; if (!v || !v.arrived || this.isFull(s)) return false;
+      const c = this.level.buses[v.bus].color;
+      let people = 0; for (let i = this.head; i < this.queue.length; i++) if (this.queue[i] === c) people++;
+      this.slots.forEach(o => { if (o && o.seq < v.seq && this.level.buses[o.bus].color === c) people -= this.level.buses[o.bus].cap - o.filled; });
+      return people <= 0;
+    }
+    ratio() { return this.head / this.level.queue.length; }
     addSlot() {
       if (!this.tools.slot || this.open >= BASE_SLOTS + EXTRA_SLOTS) return false;
-      this.tools.slot--; this.used++; this.open++;
+      this.spend('slot'); this.open++;
       return true;
     }
     /* 讓車位上那些車要的乘客排到最前面 */
@@ -116,21 +157,33 @@
       const order = this.slots.filter(Boolean).sort((a, b) => a.seq - b.seq);
       order.forEach(v => { const b = this.level.buses[v.bus]; need[b.color] = (need[b.color] || 0) + b.cap - v.filled; });
       const rest = this.queue.slice(this.head), first = [], later = [];
-      rest.forEach(c => { if (need[c] > 0) { need[c]--; first.push(c); } else later.push(c); });
+      rest.forEach((c, k) => { const o = { c, p: this.pid[this.head + k] }; if (need[c] > 0) { need[c]--; first.push(o); } else later.push(o); });
       if (!first.length) return false;
       const rank = {}; order.forEach((v, k) => { const c = this.level.buses[v.bus].color; if (!(c in rank)) rank[c] = k; });
-      first.sort((a, b) => rank[a] - rank[b]);
-      this.queue = this.queue.slice(0, this.head).concat(first, later);
-      this.tools.sort--; this.used++;
+      first.sort((a, b) => rank[a.c] - rank[b.c]);
+      const all = first.concat(later);
+      this.queue = this.queue.slice(0, this.head).concat(all.map(o => o.c));
+      this.pid = this.pid.slice(0, this.head).concat(all.map(o => o.p));
+      this.spend('sort');
       return true;
     }
     stars() { return Math.max(1, 3 - this.used); }
     snapshot() {
-      return JSON.stringify({ inLot: this.inLot, slots: this.slots, open: this.open, queue: this.queue, head: this.head,
+      return JSON.stringify({ inLot: this.inLot, slots: this.slots, open: this.open, queue: this.queue, pid: this.pid, head: this.head, spent: this.spent,
         seq: this.seq, used: this.used, tools: this.tools, revealed: this.revealed });
     }
     restore(json) {
+      const spent = this.spent, tools = this.tools;
       Object.assign(this, JSON.parse(json));
+      if (this.timed) {
+        // 時鐘不倒轉：走掉的人不會回來；下車的人從上車時剩的秒數接著倒數；道具還給玩家，買來的不會消失
+        this.tools = tools; Object.keys(tools).forEach(k => { tools[k] += spent[k] - this.spent[k]; });
+        for (let i = this.pid.length - 1; i >= this.head; i--) {
+          const p = this.pid[i];
+          if (this.lost[p]) { this.pid.splice(i, 1); this.queue.splice(i, 1); }
+          else if (this.boardedAt[p] !== undefined) { if (this.since[p] !== undefined) this.since[p] += this.clock - this.boardedAt[p]; delete this.boardedAt[p]; }
+        }
+      }
       this.slots.forEach(v => { if (v) v.arrived = true; });
     }
   }
@@ -349,6 +402,6 @@
       garages: d[3].map(g => ({ x: g[0], y: g[1], a: g[2], ids: g[3] })), queue: d[4].split('').map(Number), solution: d[5] };
   }
 
-  const api = { Game, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, sweep, overlap, body, garageBody };
+  const api = { Game, ROW, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, sweep, overlap, body, garageBody };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

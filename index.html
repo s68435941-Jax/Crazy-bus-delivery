@@ -14,14 +14,15 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="ui">
   <header id="hud">
     <button class="round" id="bHome" aria-label="回主選單"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg></button>
-    <div id="lvl"><b id="lvlName">第 1 關</b><span id="left"></span></div>
+    <div id="lvl"><div><b id="lvlName">第 1 關</b><span id="left"></span><span id="wallet"></span></div>
+      <div id="fare" hidden><i id="fareFill"></i><u style="left:10%"></u><u style="left:50%"></u><em id="fareTxt"></em></div></div>
     <button class="round" id="bRestart" aria-label="重玩這一關"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.6 4.7l2.3.8A4.6 4.6 0 1 0 12 7.4V10L7.5 6.2 12 2.4z"/></svg></button>
     <button class="round" id="bSound" aria-label="聲音開關"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
   </header>
@@ -46,8 +47,9 @@
 <section id="dlg" class="screen" hidden>
   <div class="card"><div id="stars"></div><h2 id="dT"></h2><p id="dP"></p><div id="dB"></div></div>
 </section>
-<script src="engine.js?v=2"></script>
-<script src="levels.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="rules.js?v=3"></script>
+<script src="engine.js?v=3"></script>
+<script src="levels.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body>
 </html>

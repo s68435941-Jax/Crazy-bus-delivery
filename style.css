@@ -13,7 +13,15 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 #hud{display:flex;align-items:center;gap:8px;height:52px}
 .round{width:44px;height:44px;border-radius:14px;background:#35528f;display:grid;place-items:center;flex:none;box-shadow:0 3px 0 #22375f}
 .round:active{transform:translateY(3px);box-shadow:none}
-#lvl{flex:1;display:flex;align-items:baseline;gap:10px;padding-left:4px;white-space:nowrap}
+#lvl{flex:1;min-width:0;padding-left:4px;white-space:nowrap}
+#lvl>div:first-child{display:flex;align-items:baseline;gap:8px}
+#lvl #wallet{margin-left:auto;color:#22304f;font-weight:800}
+#wallet::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#ffc21f;box-shadow:inset 0 0 0 2px #c98a00;margin-right:4px;vertical-align:-1px}
+#wallet:empty::before{display:none}
+#fare{position:relative;height:16px;border-radius:8px;background:#fff;overflow:hidden;margin-top:3px}
+#fare i{position:absolute;inset:0 auto 0 0;width:0;background:#ffc21f;transition:width .2s}
+#fare u{position:absolute;height:5px;bottom:0;width:2px;background:#22304f;opacity:.6}
+#fare em{position:absolute;inset:0;font:700 11px/16px ui-rounded,system-ui,sans-serif;font-style:normal;text-align:center;color:#22304f}
 #lvl b{font-size:20px}
 #lvl span{font-size:14px;font-weight:600;color:#33501f;font-variant-numeric:tabular-nums}
 .muted .wave{display:none}
@@ -52,10 +60,11 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 #dlg{background:rgba(24,36,62,.55)}
 .card{background:#fff;border-radius:26px;padding:26px 22px 20px;width:min(100%,340px);text-align:center;animation:pop .28s cubic-bezier(.3,1.5,.6,1)}
 .card h2{font-size:26px}
-.card p{margin:6px 0 18px;font-size:16px;line-height:1.5;color:#4b5874}
+.card p{white-space:pre-line;margin:6px 0 18px;font-size:16px;line-height:1.5;color:#4b5874}
 #dB{display:grid;gap:10px}
 #dB .big{width:100%;font-size:19px}
 #dB .ghost{background:#e8edf6}
+#tools em.buy{background:#22304f;color:#ffd23f;padding:0 6px;right:50%;transform:translateX(50%);white-space:nowrap}
 #stars{display:flex;justify-content:center;gap:6px}
 #stars svg{width:62px;height:62px;fill:#dfe4ee}
 #stars svg.on{fill:#ffc21f;animation:pop .4s cubic-bezier(.3,1.7,.6,1) backwards}

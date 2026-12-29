@@ -1,7 +1,7 @@
 /* Crazy Bus Delivery — 畫面、動畫、操作、音效 */
 (function () {
   'use strict';
-  const E = window.Engine, $ = id => document.getElementById(id), RAD = Math.PI / 180, TAU = Math.PI * 2;
+  const E = window.Engine, RULES = window.RULES, $ = id => document.getElementById(id), RAD = Math.PI / 180, TAU = Math.PI * 2;
   // 名稱只供閱讀：紅 藍 黃 綠 紫 粉 青 橘 棕
   const COL = [
     ['#e8413f', '#a92326', '#ff6f66'], ['#2f7df0', '#1b51ad', '#62a2ff'], ['#f9c622', '#bd8a06', '#ffdf62'],
@@ -12,8 +12,16 @@
   /* ---------- 存檔 ---------- */
   const KEY = 'crazy-bus-delivery';
   let save = { max: 1, stars: {}, mute: false };
+  const ITEM = { slot: '加車位', sort: '排隊伍', vip: '直升機' };
   try { save = Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 無痕模式 */ }
   const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* 略 */ } };
+
+  if (!save.items) { // 第一次用車資規則：送道具，試做關卡的星數重新計
+    save.items = Object.assign({}, RULES.gift); save.money = 0; save.boss = {};
+    for (let i = 1; i <= RULES.lastLevel; i++) delete save.stars[i];
+    store();
+  }
+  const isTimed = n => n <= RULES.lastLevel, isBoss = n => isTimed(n) && n % RULES.bossEvery === 0;
 
   /* ---------- 音效（全部用程式合成） ---------- */
   let ac = null;
@@ -34,6 +42,8 @@
     bump: () => { tone(330, 0, 0.13, 'square', 0.05); tone(415, 0, 0.13, 'square', 0.05); },
     pop: () => { const n = performance.now(); combo = n - comboAt < 260 ? Math.min(combo + 1, 14) : 0; comboAt = n; tone(520 * Math.pow(1.0595, combo), 0, 0.09, 'sine', 0.13); },
     full: () => { tone(784, 0, 0.12, 'triangle', 0.14); tone(1175, 0.08, 0.2, 'triangle', 0.14); },
+    angry: () => { tone(300, 0, 0.16, 'sawtooth', 0.06, 190); tone(230, 0.13, 0.22, 'sawtooth', 0.06, 130); },
+    coin: () => { tone(988, 0, 0.08, 'square', 0.04); tone(1319, 0.07, 0.22, 'square', 0.04); },
     tool: () => { tone(440, 0, 0.1, 'triangle', 0.13); tone(660, 0.07, 0.14, 'triangle', 0.13); },
     win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.3, 'triangle', 0.15)),
     lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * 0.16, 0.28, 'triangle', 0.13))
@@ -145,7 +155,7 @@
   function drawPerson(c, x, y, k) { const s = personSprite(c); cx.drawImage(s, x - 10 * k, y - 28 * k, 20 * k, 30 * k); }
 
   /* ---------- 遊戲狀態 ---------- */
-  let G = null, N = 1, mode = 'home', ents = [], fly = [], conf = [], undo = [], qShift = 0, lastBoard = 0, deadAt = 0, vipMode = false, over = false, pending = -1, emerge = {};
+  let G = null, N = 1, mode = 'home', ents = [], fly = [], conf = [], undo = [], qShift = 0, lastBoard = 0, deadAt = 0, vipMode = false, over = false, pending = -1, gone = [], floats = [], emerge = {};
   const entOf = id => ents.find(e => e.id === id);
   function busEnt(i) {
     const b = G.level.buses[i], [x, y] = lot(b.x, b.y);
@@ -163,20 +173,31 @@
     qShift = 0; deadAt = 0; hud();
   }
   function start(n) {
-    N = n; G = new E.Game(E.getLevel(n, window.LEVELS));
+    N = n; G = new E.Game(E.getLevel(n, window.LEVELS), isTimed(n) ? { wait: RULES.wait[n] || RULES.waitDefault, leaveGap: RULES.leaveGap, tools: save.items } : null);
+    gone = []; floats = []; $('fare').hidden = !G.timed;
     undo = []; conf = []; over = false; setVip(false); mode = 'play'; emerge = {};
     $('home').hidden = $('levels').hidden = $('dlg').hidden = true; $('ui').hidden = false;
     fitLot(); rebuild();
-    hint(n === 1 ? '點公車，讓它開去載同顏色的乘客' : n === 2 ? '車會往箭頭方向開，前面有車擋住就出不來' : n === 3 ? '先看隊伍最前面是什麼顏色，再決定開哪台' :
+    hint(isBoss(n) ? '魔王關：100% 車資才能過關' : n === 1 ? '倒數歸零前，派同顏色的公車載走乘客' : n === 2 ? '車會往箭頭方向開，前面有車擋住就出不來' : n === 3 ? '先看隊伍最前面是什麼顏色，再決定開哪台' :
       n === 9 ? '「?」車要等前面的路空出來，才知道是什麼顏色' : n === 13 ? '車庫裡還有車，前一台開走下一台才會出來' : n % 5 === 0 ? '這關比較難，慢慢想' : '', 5200);
   }
   let hintT = 0;
   function hint(t, ms) { const h = $('hint'); clearTimeout(hintT); if (!t) { h.classList.remove('on'); return; } h.textContent = t; h.classList.add('on'); if (ms) hintT = setTimeout(() => h.classList.remove('on'), ms); }
   function hud() {
     if (!G) return;
-    $('lvlName').textContent = '第 ' + N + ' 關'; $('left').textContent = '剩 ' + G.left() + ' 人';
+    $('lvlName').textContent = '第 ' + N + ' 關'; $('wallet').textContent = G.timed ? save.money : ''; people();
     $('tUndo').disabled = !undo.length;
-    [['tSlot', 'slot'], ['tSort', 'sort'], ['tVip', 'vip']].forEach(([id, t]) => { $(id).disabled = !G.tools[t]; $(id).querySelector('em').textContent = G.tools[t]; });
+    [['tSlot', 'slot'], ['tSort', 'sort'], ['tVip', 'vip']].forEach(([id, t]) => {
+      const n = G.tools[t], em = $(id).querySelector('em'), shop = !!G.timed && !n;
+      $(id).disabled = t === 'slot' && G.timed ? G.open >= E.BASE_SLOTS + E.EXTRA_SLOTS : !G.timed && !n;
+      em.textContent = shop ? '$' + RULES.price[t] : n; em.classList.toggle('buy', shop);
+    });
+    if (G.timed) { save.items = Object.assign({}, G.tools); store(); }
+  }
+  function people() {
+    $('left').textContent = '剩 ' + G.left() + ' 人'; if (!G.timed) return;
+    const all = G.level.queue.length;
+    $('fareFill').style.width = G.ratio() * 100 + '%'; $('fareTxt').textContent = '車資 ' + G.head * RULES.fare + ' / ' + all * RULES.fare;
   }
   const remember = () => { undo.push(G.snapshot()); };
   function setVip(on) { vipMode = on; $('tVip').classList.toggle('sel', on); if (on) hint('點任何一台車，直升機會把它吊走'); else hint(''); }
@@ -199,7 +220,7 @@
       if (G.slots[0]) return hint('直升機車位還有車', 1600);
       const snap = G.snapshot();
       if (G.take(i, true) < 0) return;
-      undo.push(snap); G.tools.vip--; G.used++; setVip(false); sfx.tool();
+      undo.push(snap); G.spend('vip'); G.started = true; setVip(false); sfx.tool();
       Object.assign(e, { st: 'lift', t: 0, sx: e.x, sy: e.y, sa: e.a, sk: e.k, slot: 0 }); popGarage(i, now); hud(); return;
     }
     if (!G.canExit(i)) {
@@ -210,7 +231,7 @@
       /* 還有人在上車，馬上可能空出車位：先記住這台，空了就開 */
       if (G.target() >= 0 || G.slots.some((v, s) => v && (!v.arrived || G.isFull(s)))) { pending = i; return; }
       sfx.bump(); hint('車位滿了，等車開走或加車位', 1800); return; }
-    remember(); const s = G.take(i); deadAt = 0;
+    remember(); const s = G.take(i); deadAt = 0; G.started = true;
     Object.assign(e, { st: 'drive', pts: route(e, s), slot: s, v: 160 }); sfx.go(); popGarage(i, now); hud();
     if (N <= 3) hint('');
   }
@@ -264,16 +285,36 @@
       if (f.t >= 1) {
         f.dead = true; const e = entOf(f.bus); if (!e) continue;
         e.count--; e.hit = now; sfx.pop();
-        if (e.count === 0) { G.slots[e.slot] = null; delete e.count; e.st = 'leave'; e.v = 60; sfx.full(); if (pending >= 0 && G.freeSlot() > 0) { const i = pending; pending = -1; tapBus(i, now); } }
+        if (e.count === 0) depart(e, now);
       }
     }
-    if (fly.some(f => f.dead)) { fly = fly.filter(f => !f.dead); $('left').textContent = '剩 ' + G.left() + ' 人'; }
+    if (fly.some(f => f.dead)) { fly = fly.filter(f => !f.dead); people(); }
+    if (G.timed && !over) timers(dt, now);
+    for (const f of floats) f.t += dt; floats = floats.filter(f => f.t < 1.1);
+    for (const p of gone) p.t += dt; gone = gone.filter(p => p.t < 1.1);
     if (!fly.length && !moving && G.target() < 0) pending = -1;
     if (!over && !fly.length && !moving) {
-      if (G.won()) win();
+      if (G.won()) { if (G.timed) finish(); else win(); }
+      else if (G.timed) { if (G.stuck() && !deadAt) { deadAt = now; hint('車位滿了，用道具或退一步，不然乘客會走掉', 3500); } }
       else if (G.stuck()) { deadAt = deadAt || now; if (now - deadAt > 450) lose(); }
       else deadAt = 0;
     }
+  }
+  function depart(e, now) {
+    const paid = e.cap - (e.count || 0);
+    G.slots[e.slot] = null; delete e.count; e.st = 'leave'; e.v = 60; deadAt = 0;
+    if (G.timed && paid) { floats.push({ x: e.x, y: e.y - 34, text: '+' + paid * RULES.fare, t: 0 }); sfx.coin(); } else sfx.full();
+    if (pending >= 0 && G.freeSlot() > 0) { const i = pending; pending = -1; tapBus(i, now); }
+  }
+  /* 倒數、生氣離開、空位等不到人的車開走 */
+  function timers(dt, now) {
+    G.tick(dt);
+    const out = G.expire();
+    if (out) {
+      const [x, y] = qPos(out.i); gone.push({ c: out.c, x, y, t: 0 }); sfx.angry(); people(); deadAt = 0;
+      if (isBoss(N)) return bossFail();
+    }
+    for (const e of ents) if (e.st === 'park' && G.idle(e.slot) && !fly.some(f => f.bus === e.id)) depart(e, now);
   }
   function arrive(e) { e.st = 'park'; e.a = 270; e.k = PARK; e.x = slotX(e.slot); e.y = SLOT_Y; e.count = e.cap; G.slots[e.slot].arrived = true; }
 
@@ -314,7 +355,8 @@
     const n = Math.min(G.left(), ROW * 2);
     for (let i = n - 1; i >= 0; i--) { if (i < ROW) continue; const [x, y] = qPos(i + qShift); drawPerson(G.queue[G.head + i], x, y, 0.94); }
     for (let i = Math.min(n, ROW) - 1; i >= 0; i--) { const [x, y] = qPos(i + qShift); drawPerson(G.queue[G.head + i], x, y, 0.94); }
-    if (G.left()) { const [x] = qPos(0); cx.fillStyle = '#22304f'; cx.beginPath(); cx.moveTo(x - 5, 129); cx.lineTo(x + 5, 129); cx.lineTo(x, 122.5); cx.fill(); }
+    if (G.timed) patience(now);
+    else if (G.left()) { const [x] = qPos(0); cx.fillStyle = '#22304f'; cx.beginPath(); cx.moveTo(x - 5, 129); cx.lineTo(x + 5, 129); cx.lineTo(x, 122.5); cx.fill(); }
     /* 車 */
     ents.forEach(e => { if (e.st !== 'emerge') drawShadow(e); });
     const list = ents.map(e => ({ y: e.st === 'emerge' ? e.y - 30 : e.y + (e.z ? 900 : 0) + (e.st === 'leave' ? 400 : 0), f: () => {
@@ -324,8 +366,33 @@
     list.sort((a, b) => a.y - b.y).forEach(o => o.f());
     /* 上車中的乘客 */
     fly.forEach(f => { const e = entOf(f.bus); if (!e) return; const t = Math.min(1, f.t); drawPerson(f.c, f.x + (e.x - f.x) * t, f.y + (e.y - 8 - f.y) * t - Math.sin(t * Math.PI) * 14, 0.94 - 0.3 * t); });
+    drawGone();
     if (N === 1 && !over) { const e = ents.find(q => q.st === 'lot' && q.color === G.queue[G.head]); if (e && !fly.length) finger(e, now); }
     drawConf();
+  }
+  /* 前排每人腳下一條耐心條，最急的那位顯示秒數 */
+  function patience(now) {
+    const n = Math.min(E.ROW, G.left()), T = G.timed.wait; let low = 0;
+    for (let i = 0; i < n; i++) {
+      const p = G.patience(i), q = p / T, [x] = qPos(i + qShift); if (p < G.patience(low)) low = i;
+      cx.fillStyle = 'rgba(34,48,79,.22)'; cx.fillRect(x - 7.5, 122.5, 15, 3.6);
+      cx.fillStyle = q > 0.5 ? '#2fae4e' : q > 0.25 ? '#f08a1d' : '#e0302e'; cx.fillRect(x - 7.5, 122.5, 15 * q, 3.6);
+    }
+    if (n) {
+      const p = G.patience(low), hot = p / T <= 0.25, [x0] = qPos(low + qShift), x = Math.max(19, x0), k = hot ? 1 + 0.08 * Math.sin(now / 70) : 1;
+      cx.save(); cx.translate(x, 135); cx.scale(k, k); cx.fillStyle = hot ? '#e0302e' : '#22304f'; rr(cx, -14, -8, 28, 16, 8); cx.fill();
+      cx.fillStyle = '#fff'; cx.font = '800 12.5px ui-rounded,system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(Math.ceil(p), 0, 0.6); cx.restore();
+    }
+  }
+  function drawGone() {
+    gone.forEach(p => {
+      const x = p.x + p.t * 10, y = p.y - 6 - p.t * 22 - Math.abs(Math.sin(p.t * 16)) * 5; cx.globalAlpha = Math.max(0, Math.min(1, (1.1 - p.t) * 3)); drawPerson(p.c, x, y, 1.15);
+      cx.fillStyle = '#e0302e'; cx.beginPath(); cx.arc(x + 9, y - 29, 8, 0, TAU); cx.fill(); cx.fillStyle = '#fff'; cx.font = '900 11px system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('怒', x + 9, y - 28.500); cx.globalAlpha = 1;
+    });
+    floats.forEach(f => {
+      cx.globalAlpha = Math.min(1, (1.1 - f.t) * 3); cx.font = '900 19px ui-rounded,system-ui,sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.lineWidth = 4; cx.lineJoin = 'round'; cx.strokeStyle = '#22304f'; cx.fillStyle = '#ffd23f';
+      cx.strokeText(f.text, f.x, f.y - f.t * 26 + 20); cx.fillText(f.text, f.x, f.y - f.t * 26 + 20); cx.globalAlpha = 1;
+    });
   }
   function garage(g, k) {
     const [x, y] = lot(g.x, g.y), h = E.GARAGE / 2 * V.s, up = g.a === 270, z = 15 * V.s;
@@ -382,9 +449,36 @@
   function win() {
     over = true; sfx.win(); const st = G.stars(), n = N;
     save.stars[n] = Math.max(save.stars[n] || 0, st); save.max = Math.max(save.max, n + 1); store();
-    for (let i = 0; i < 90; i++) conf.push({ x: Math.random() * 390, y: -Math.random() * 160, vx: Math.random() * 120 - 60, vy: 60 + Math.random() * 160, r: Math.random() * 6, w: Math.random() * 10 - 5, c: i % 8 });
+    confetti();
     const g = G; setTimeout(() => { if (G !== g || mode !== 'play') return; dialog('全部送達！', st === 3 ? '沒用道具，滿分過關' : '用了 ' + g.used + ' 次道具', st, [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]); }, 1100);
   }
+  function confetti() {
+    for (let i = 0; i < 90; i++) conf.push({ x: Math.random() * 390, y: -Math.random() * 160, vx: Math.random() * 120 - 60, vy: 60 + Math.random() * 160, r: Math.random() * 6, w: Math.random() * 10 - 5, c: i % 8 });
+  }
+  /* 車資關卡結算 */
+  function finish() {
+    over = true; const n = N, g = G, r = G.ratio(), st = RULES.stars.filter(x => r >= x).length, got = G.head * RULES.fare;
+    if (!st) { sfx.lose(); return later(g, () => dialog('車資太少', '只收到 ' + Math.floor(r * 100) + '%，至少要 ' + RULES.stars[0] * 100 + '% 才能過關', 0, [['重玩這一關', () => start(n), 1]])); }
+    sfx.win(); save.stars[n] = Math.max(save.stars[n] || 0, st); save.max = Math.max(save.max, n + 1); save.money += got;
+    let text = '收到 ' + Math.floor(r * 100) + '% 車資，賺 ' + got + (G.lostCount ? '\n有 ' + G.lostCount + ' 位乘客生氣走了' : '');
+    if (isBoss(n) && !save.boss[n]) {
+      const k = Object.keys(ITEM)[Math.floor(Math.random() * 3)]; save.boss[n] = 1; G.tools[k]++; text += '\n魔王關獎勵：' + ITEM[k] + ' 1 個';
+    }
+    hud(); confetti();
+    later(g, () => dialog(isBoss(n) ? '魔王關過關！' : r >= 1 ? '全部送達！' : '過關！', text, st, [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]));
+  }
+  function bossFail() {
+    over = true; sfx.lose(); const n = N;
+    later(G, () => dialog('魔王關失敗', '有乘客生氣走了\n要收到 100% 車資才能過關', 0, [['重玩這一關', () => start(n), 1], ['回主選單', home]]));
+  }
+  const later = (g, f) => setTimeout(() => { if (G === g && mode === 'play') f(); }, 1100);
+  /* 沒有道具時用車資買，買了直接用；開著視窗時倒數暫停 */
+  function shop(k, use) {
+    over = true; setVip(false); const p = RULES.price[k], back = () => { over = false; };
+    if (save.money < p) return dialog('車資不夠', ITEM[k] + '要 ' + p + '，錢包有 ' + save.money, 0, [['知道了', back, 1]]);
+    dialog('買一個' + ITEM[k] + '？', '花 ' + p + '，錢包有 ' + save.money, 0, [['購買並使用', () => { over = false; save.money -= p; G.tools[k]++; hud(); use(); }, 1], ['先不要', back]]);
+  }
+  const withShop = (k, use) => () => { if (G.timed && !G.tools[k]) shop(k, use); else use(); };
   function lose() {
     over = true; sfx.lose(); const b = [];
     b.push(['退一步', doUndo, 1]);
@@ -404,7 +498,7 @@
   cv.addEventListener('pointerdown', ev => {
     wake(); if (mode !== 'play' || over) return;
     const x = (ev.clientX - V.ox) / V.u, y = (ev.clientY - V.top) / V.u, now = performance.now();
-    if (y > 138 && y < 206) { for (let s = G.open + 1; s <= E.BASE_SLOTS + E.EXTRA_SLOTS; s++) if (Math.abs(x - slotX(s)) < 27) return useSlot(); return; }
+    if (y > 138 && y < 206) { for (let s = G.open + 1; s <= E.BASE_SLOTS + E.EXTRA_SLOTS; s++) if (Math.abs(x - slotX(s)) < 27) return withShop('slot', useSlot)(); return; }
     let best = null, bd = 1e9;
     ents.forEach(e => {
       if (e.st !== 'lot') return;
@@ -417,7 +511,7 @@
   });
   const btn = (id, f) => { $(id).onclick = () => { wake(); f(); }; };
   const live = f => () => { if (!over) f(); };
-  btn('tUndo', live(doUndo)); btn('tSlot', live(useSlot)); btn('tSort', live(useSort)); btn('tVip', live(() => setVip(!vipMode)));
+  btn('tUndo', live(doUndo)); btn('tSlot', live(withShop('slot', useSlot))); btn('tSort', live(withShop('sort', useSort))); btn('tVip', live(() => (vipMode ? setVip(false) : withShop('vip', () => setVip(true))())));
   btn('bRestart', live(() => start(N)));
   btn('bPlay', () => start(save.max));
   function home() { mode = 'home'; $('home').hidden = false; $('ui').hidden = $('levels').hidden = $('dlg').hidden = true; $('bPlay').textContent = save.max > 1 ? '玩第 ' + save.max + ' 關' : '開始'; }
