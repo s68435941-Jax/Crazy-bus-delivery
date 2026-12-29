@@ -2,6 +2,7 @@
 (function (root) {
   const RULES = {
     lastLevel: 100,         // 這套機制用到第幾關
+    congrats: { 100: '恭喜您完成\n職業司機大師考照' }, // 破這一關時的祝賀
     hintLevels: 5,          // 前幾關顯示提示
     bossEvery: 5,           // 每幾關一個魔王關
     fare: 10,               // 每位乘客付多少

@@ -1,5 +1,5 @@
 /* 有網路就拿最新版，沒網路就用上次存下來的 */
-const C = 'crazy-bus-v6', F = ['./', 'index.html', 'style.css', 'rules.js', 'waits.js', 'engine.js', 'levels.js', 'game.js', 'manifest.json', 'icons/icon-192.png'];
+const C = 'crazy-bus-v7', F = ['./', 'index.html', 'style.css', 'rules.js', 'waits.js', 'engine.js', 'levels.js', 'game.js', 'manifest.json', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

@@ -469,7 +469,8 @@
       const k = Object.keys(ITEM)[Math.floor(Math.random() * 3)]; save.boss[n] = 1; G.tools[k]++; text += '\n魔王關獎勵：' + ITEM[k] + ' 1 個';
     }
     hud(); confetti();
-    later(g, () => dialog(isBoss(n) ? '魔王關過關！' : r >= 1 ? '全部送達！' : '過關！', text, st, [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]));
+    const cheer = RULES.congrats[n]; if (cheer) [1200, 2400, 3600, 4800].forEach(t => setTimeout(() => { if (G === g) confetti(); }, t));
+    later(g, () => dialog(cheer || (isBoss(n) ? '魔王關過關！' : r >= 1 ? '全部送達！' : '過關！'), text, st, [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]));
   }
   function bossFail() {
     over = true; sfx.lose(); const n = N;
