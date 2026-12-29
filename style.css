@@ -28,6 +28,10 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 #hint{position:absolute;left:50%;top:var(--hint);transform:translate(-50%,-30%);background:#ffd23f;color:#22304f;border:4px solid #fff;box-shadow:0 6px 18px rgba(20,30,60,.45);white-space:pre-line;font-weight:800;font-size:21px;line-height:1.4;
   padding:12px 20px;border-radius:20px;opacity:0;transition:.2s;width:max-content;max-width:94%;text-align:center}
 #lvl b.boss{color:#a3124a}
+#hint.low{top:var(--low)}
+#tools .point{animation:nudge .8s ease-in-out infinite;position:relative;z-index:1}
+#tools .point i{outline:3px solid #fff;box-shadow:0 0 0 6px #d6306b}
+@keyframes nudge{50%{transform:translateY(-6px)}}
 #hint.on{opacity:1;transform:translate(-50%,-50%)}
 #tools{margin-top:auto;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #tools button{font-size:13px;font-weight:700;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;color:#1f3414}
@@ -81,11 +85,16 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 .card{background:#fff;border-radius:26px;padding:26px 22px 20px;width:min(100%,340px);text-align:center;animation:pop .28s cubic-bezier(.3,1.5,.6,1)}
 .card h2{font-size:26px;line-height:1.3;white-space:pre-line}
 .card p{white-space:pre-line;margin:6px 0 18px;font-size:16px;line-height:1.5;color:#4b5874}
+#dA:not(:empty){display:grid;gap:8px;margin-bottom:16px}
+#dA .ach{text-align:left;align-items:center;padding:8px 14px;border-radius:14px}
+#dA .ach p{margin:0;font-size:14px;font-weight:700}
+#dA .ach h3{font-size:19px}
+#dlg{overflow-y:auto}
 #dB{display:grid;gap:10px}
 #dB a{display:block;text-decoration:none}
 #dB .big{width:100%;font-size:19px}
 #dB .ghost{background:#e8edf6}
-#tools em.buy{background:#22304f;color:#ffd23f;padding:0 6px;right:50%;transform:translateX(50%);white-space:nowrap}
+#tools em.buy{top:-13px;background:#22304f;color:#ffd23f;padding:0 6px;right:50%;transform:translateX(50%);white-space:nowrap}
 #stars{display:flex;justify-content:center;gap:6px}
 #stars svg{width:62px;height:62px;fill:#dfe4ee}
 #stars svg.on{fill:#ffc21f;animation:pop .4s cubic-bezier(.3,1.7,.6,1) backwards}
@@ -94,3 +103,10 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #grid small:empty{display:none}
+/* 內容比螢幕高時從頂端開始捲；一次拿到多個成就時排成兩欄 */
+#dlg{justify-content:flex-start}
+.card{margin:auto}
+#dA:has(>:nth-child(2)){grid-template-columns:1fr 1fr}
+#dA:has(>:nth-child(2)) .ach{grid-template-columns:26px minmax(0,1fr);gap:8px;padding:8px}
+#dA:has(>:nth-child(2)) .ach>svg{width:26px;height:26px}
+#dA:has(>:nth-child(2)) .ach h3{font-size:15px}

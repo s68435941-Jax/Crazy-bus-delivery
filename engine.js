@@ -51,6 +51,11 @@
       this.pid = this.queue.map((c, i) => i); // 每位乘客的編號，跟 queue 對齊
       this.clock = 0; this.started = false; this.lastLeft = -99;
       this.since = {}; this.boardedAt = {}; this.lost = {}; this.lostCount = 0;
+      level.buses.forEach((b, i) => {
+        if (!b.parked) return;
+        this.inLot[i] = false; this.slots[this.freeSlot()] = { bus: i, filled: 0, arrived: true, seq: this.seq++ };
+      });
+      this.free = null; // 教學送的道具：用了不扣庫存，也不算用過
       this.revealed = level.buses.map(b => !b.hidden);
       this.garageOf = new Array(n).fill(-1);
       level.garages.forEach((g, k) => g.ids.forEach(i => { this.garageOf[i] = k; }));
@@ -112,7 +117,7 @@
     won() { return !this.left(); }
     stuck() { return this.freeSlot() < 0 && this.target() < 0 && !this.won(); }
     /* ---- 車資倒數 ---- */
-    spend(k) { this.tools[k]--; this.spent[k]++; this.used++; }
+    spend(k) { if (this.free === k) { this.free = null; return; } this.tools[k]--; this.spent[k]++; this.used++; }
     tick(dt) {
       if (!this.timed || !this.started) return;
       this.clock += dt;
@@ -146,7 +151,7 @@
     }
     ratio() { return this.head / this.level.queue.length; }
     addSlot() {
-      if (!this.tools.slot || this.open >= BASE_SLOTS + EXTRA_SLOTS) return false;
+      if ((!this.tools.slot && this.free !== 'slot') || this.open >= BASE_SLOTS + EXTRA_SLOTS) return false;
       this.spend('slot'); this.open++;
       return true;
     }
@@ -164,7 +169,7 @@
       return all.some((o, k) => o.c !== rest[k]) ? all : null;
     }
     sortQueue() {
-      const all = this.tools.sort ? this.sortPlan() : null;
+      const all = this.tools.sort || this.free === 'sort' ? this.sortPlan() : null;
       if (!all) return false;
       this.queue = this.queue.slice(0, this.head).concat(all.map(o => o.c));
       this.pid = this.pid.slice(0, this.head).concat(all.map(o => o.p));
@@ -325,7 +330,12 @@
   /* 用真正的規則重播解法 */
   function replay(level) {
     const g = new Game(level);
-    for (const i of level.solution) { if (g.take(i) < 0) return false; g.settle(); }
+    let vip = false; g.settle();
+    for (const i of level.solution) { // 教學關的解法會夾著道具名稱
+      if (typeof i === 'string') { g.free = i; if (i === 'vip') { g.spend(i); vip = true; } else if (!(i === 'slot' ? g.addSlot() : g.sortQueue())) return false; }
+      else { if (g.take(i, vip) < 0) return false; vip = false; }
+      g.settle();
+    }
     return g.won();
   }
   /* 模擬普通玩家：優先開隊伍前面需要的顏色，偶爾亂點 */
@@ -427,14 +437,28 @@
     return { wait: best, order };
   }
 
+  const PARKED = [1, 2, 3, 4].map(color => ({ x: 0, y: 0, a: 270, cap: 4, color, parked: true }));
+  const q = t => t.replace(/ /g, '').split('').map(Number);
   const TUTORIAL = [
     { w: 200, h: 194, garages: [], buses: [
       { x: -50, y: 0, a: 270, cap: 4, color: 0 }, { x: 0, y: 0, a: 270, cap: 4, color: 1 }, { x: 50, y: 0, a: 270, cap: 4, color: 2 }],
       queue: [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], solution: [0, 1, 2] },
-    { w: 220, h: 213, garages: [], buses: [
-      { x: 0, y: -55, a: 0, cap: 6, color: 1 }, { x: 0, y: 5, a: 270, cap: 4, color: 0 }, { x: -50, y: 5, a: 270, cap: 4, color: 2 },
-      { x: 50, y: 5, a: 180, cap: 4, color: 1 }, { x: 0, y: 60, a: 180, cap: 6, color: 0 }],
-      queue: [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 2, 2, 2, 2, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0], solution: [0, 1, 2, 3, 4] }
+    /* 第 2 到 4 關是道具教學：guide 是引導步驟，parked 是一開始就停在車位的車 */
+    { w: 240, h: 230, garages: [], wait: 25, buses: [
+      { x: -60, y: 10, a: 270, cap: 4, color: 0 }, { x: 20, y: -40, a: 0, cap: 6, color: 2 }, { x: 20, y: 10, a: 270, cap: 4, color: 1 },
+      { x: 80, y: 20, a: 90, cap: 4, color: 3 }].concat(PARKED),
+      queue: q('0000 1111 2222 3333 4444 222222 1111 3333'), solution: ['slot', 0, 1, 2, 3],
+      guide: [{ tool: 'slot', text: '車位滿了，紅車沒地方停，\n點「加車位」' }, { bus: 0, text: '多了一個車位！\n點紅車去載紅色乘客' }],
+      after: '車會往箭頭方向開，\n前面有車擋住就出不來' },
+    { w: 200, h: 194, garages: [], wait: 25, buses: [{ x: 0, y: -40, a: 270, cap: 6, color: 0 }].concat(PARKED),
+      queue: q('000000 1234 1234 1234 1234'), solution: ['sort', 0],
+      guide: [{ tool: 'sort', text: '紅色乘客擋住大家上車，\n點「排隊伍」' }, { bus: 0, text: '車位空出來了！\n點紅車載走紅色乘客' }] },
+    { w: 240, h: 220, garages: [], wait: 25, buses: [
+      { x: -20, y: 22, a: 270, cap: 6, color: 0 }, { x: -25, y: -24, a: 0, cap: 6, color: 1 },
+      { x: 25, y: -24, a: 90, cap: 6, color: 2 }, { x: 28, y: 36, a: 180, cap: 6, color: 3 }],
+      queue: q('000000 333333 222222 111111'), solution: ['vip', 0, 3, 2, 1],
+      guide: [{ tool: 'vip', text: '車子互相卡住，紅車開不出來，\n點「直升機」' }, { bus: 0, text: '點紅車，\n直升機會把它吊到 VIP 車位' }],
+      after: '其他車開得出來了！\n道具用完可以用車資買' }
   ];
   function getLevel(n, baked) {
     if (n <= TUTORIAL.length) return TUTORIAL[n - 1];

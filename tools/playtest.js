@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'), path = require('path'), E = require('../engine.js');
 const url = 'file://' + path.join(__dirname, '../index.html'), errs = [], out = []; let b2;
 const only = process.argv[2] === 'pace'; // node tools/playtest.js pace：只跑節奏測試
-const PACE = [[2, 4, 1], [5, 4, 1], [8, 4, 1], [10, 4, 1], [15, 4, 1], [32, 4, 1], [5, 5, 0], [10, 5, 0], [25, 5, 0]];
+const PACE = [[6, 4, 1], [5, 4, 1], [8, 4, 1], [10, 4, 1], [15, 4, 1], [32, 4, 1], [5, 5, 0], [10, 5, 0], [25, 5, 0]];
 const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   const b = await chromium.launch();
@@ -46,10 +46,10 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       ok(full ? lost === 0 && sv.stars[n] === 3 : lost > 0, `第 ${n} 關每 ${pace} 秒開一台：走掉 ${lost} 人（${full ? '應該 100%' : '應該有人走掉'}）`);
     }),
   ] : [
-    solve(1, 390, 664), solve(2, 375, 553), solve(101, 430, 800), solve(103, 1280, 800),
+    solve(1, 390, 664), solve(101, 430, 800), solve(103, 1280, 800),
     (async () => { // 車資規則：生氣離開、魔王失敗、星數、購買、退一步
       const p = await open(), later = s => p.evaluate(s => { __bus.g.clock += s; }, s), store = () => p.evaluate(() => JSON.parse(localStorage.getItem('crazy-bus-delivery')));
-      await p.evaluate(() => { RULES.wait[4] = 25; RULES.wait[10] = 20; __bus.start(4); }); await p.waitForTimeout(1500);
+      await p.evaluate(() => { RULES.wait[6] = 25; RULES.wait[10] = 20; __bus.start(6); }); await p.waitForTimeout(1500);
       ok(await p.evaluate(() => __bus.g.clock) === 0, '還沒動第一台車，倒數不會開始');
       const [a, b] = await p.evaluate(() => { const g = __bus.g, h = g.queue[0], c = g.level.buses.map((b, i) => i).filter(i => g.canExit(i)); return [c.find(i => g.level.buses[i].color === h), c.find(i => g.level.buses[i].color !== h)]; });
       await tap(p, b); await settled(p); await tap(p, a); await settled(p); await p.waitForTimeout(400);
@@ -70,7 +70,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       await p.locator('#tUndo').tap(); await p.waitForTimeout(100); ok((await store()).items.slot === 1 && await p.evaluate(() => __bus.g.open) === 5, '退一步會退回道具');
       await p.evaluate(() => __bus.start(10)); await tap(p, b2 = await p.evaluate(() => { const g = __bus.g; return g.level.buses.findIndex((b, i) => g.canExit(i) && b.color !== g.queue[0]); })); await settled(p); await later(21);
       await p.waitForSelector('#dlg:not([hidden])', { timeout: 5000 }); ok(await dlg(p) === '魔王關失敗', '魔王關有人走掉就失敗'); await p.screenshot({ path: '/tmp/t/bossfail.png' });
-      await p.evaluate(() => __bus.start(4)); await tap(p, a); await p.waitForTimeout(1500); // 完全不管，最後要能結算，不會卡死
+      await p.evaluate(() => __bus.start(6)); await tap(p, a); await p.waitForTimeout(1500); // 完全不管，最後要能結算，不會卡死
       for (let k = 0; k < 100 && !await p.locator('#dlg').isVisible(); k++) { await later(30); await p.waitForTimeout(120); }
       ok(await p.locator('#dlg').isVisible(), '放著不管也會結算，不會卡死');
       await p.evaluate(() => __bus.start(101)); ok(await p.evaluate(() => !__bus.g.timed && __bus.g.tools.slot === 2 && document.getElementById('fare').hidden), '第 101 關維持原本規則');
