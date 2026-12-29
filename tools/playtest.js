@@ -1,6 +1,8 @@
 // 用真的瀏覽器點擊試玩（需要 playwright）：node tools/playtest.js
 const { chromium } = require('playwright'), path = require('path'), E = require('../engine.js');
 const url = 'file://' + path.join(__dirname, '../index.html'), errs = [], out = []; let b2;
+const only = process.argv[2] === 'pace'; // node tools/playtest.js pace：只跑節奏測試
+const PACE = [[2, 4, 1], [5, 4, 1], [8, 4, 1], [10, 4, 1], [15, 4, 1], [32, 4, 1], [5, 5, 0], [10, 5, 0], [25, 5, 0]];
 const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   const b = await chromium.launch();
@@ -22,22 +24,32 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
     await p.waitForSelector('#dlg:not([hidden])', { timeout: 20000 });
     ok(await dlg(p) === '全部送達！', `第 ${n} 關照解法點完會過關 (${w}x${h})`); return p;
   };
-  await Promise.all([
-    solve(1, 390, 664), solve(2, 375, 553), solve(13, 390, 763), solve(25, 1280, 800), solve(45, 430, 800),
-    ...[[5, 1200], [10, 1200], [8, 1200]].map(async ([n, pace]) => { // 照解法、用真人的速度玩車資關
-      const p = await open(); await p.evaluate(n => __bus.start(n), n); let next = 0;
-      for (const i of await p.evaluate(() => __bus.g.level.solution)) {
-        await p.waitForTimeout(Math.max(0, next - Date.now())); await p.waitForFunction(() => __bus.g.freeSlot() > 0); await tap(p, i); next = Date.now() + pace;
-        await p.waitForFunction(i => !__bus.g.inLot[i], i, { timeout: 5000 });
-      }
-      await p.waitForSelector('#dlg:not([hidden])', { timeout: 20000 }); const t = await p.locator('#dP').textContent(), sv = await p.evaluate(() => JSON.parse(localStorage.getItem('crazy-bus-delivery')));
-      const total = await p.evaluate(() => __bus.g.level.queue.length * RULES.fare), items = Object.values(sv.items).reduce((a, b) => a + b);
-      ok(t.includes('100%') && sv.stars[n] === 3 && sv.money === total && items === (n % 5 ? 3 : 4), `第 ${n} 關每 ${pace / 1000} 秒開一台：100% 車資、3 星、入帳 ${sv.money}、道具 ${items} 個`);
-      if (n === 5) await p.screenshot({ path: '/tmp/t/bosswin.png' });
+  await Promise.all((only ? [
+    ...PACE.map(async ([n, pace, full]) => { // 用固定節奏玩（遊戲時間，兩倍速播放）
+      const c = await b.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true }), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
+      await p.addInitScript(() => { const r = window.requestAnimationFrame.bind(window), now = performance.now.bind(performance); window.requestAnimationFrame = f => r(t => f(t * 2)); performance.now = () => now() * 2; });
+      await p.goto(url); await p.evaluate(n => __bus.start(n), n);
+      await p.evaluate(pace => { // 在頁面裡照遊戲時鐘點，不受測試程式延遲影響
+        const order = Engine.waitFor(__bus.g.level, RULES.pace).order.slice(); let next = 0;
+        const f = () => {
+          const g = __bus.g, V = __bus.V, e = __bus.ents.find(e => e.id === order[0]);
+          if (__bus.over || !order.length) return;
+          if (g.clock >= next && g.freeSlot() > 0 && e && e.st === 'lot') {
+            document.getElementById('cv').dispatchEvent(new PointerEvent('pointerdown', { clientX: V.ox + e.x * V.u, clientY: V.top + (e.y - 8 * e.k) * V.u }));
+            if (!g.inLot[order[0]]) { order.shift(); next = g.clock + pace; }
+          }
+          requestAnimationFrame(f);
+        }; f();
+      }, pace);
+      await p.waitForSelector('#dlg:not([hidden])', { timeout: 200000 });
+      const lost = await p.evaluate(() => __bus.g.lostCount), sv = await p.evaluate(() => JSON.parse(localStorage.getItem('crazy-bus-delivery')));
+      ok(full ? lost === 0 && sv.stars[n] === 3 : lost > 0, `第 ${n} 關每 ${pace} 秒開一台：走掉 ${lost} 人（${full ? '應該 100%' : '應該有人走掉'}）`);
     }),
+  ] : [
+    solve(1, 390, 664), solve(2, 375, 553), solve(101, 430, 800), solve(103, 1280, 800),
     (async () => { // 車資規則：生氣離開、魔王失敗、星數、購買、退一步
       const p = await open(), later = s => p.evaluate(s => { __bus.g.clock += s; }, s), store = () => p.evaluate(() => JSON.parse(localStorage.getItem('crazy-bus-delivery')));
-      await p.evaluate(() => { RULES.wait[4] = 25; __bus.start(4); }); await p.waitForTimeout(1500);
+      await p.evaluate(() => { RULES.wait[4] = 25; RULES.wait[10] = 20; __bus.start(4); }); await p.waitForTimeout(1500);
       ok(await p.evaluate(() => __bus.g.clock) === 0, '還沒動第一台車，倒數不會開始');
       const [a, b] = await p.evaluate(() => { const g = __bus.g, h = g.queue[0], c = g.level.buses.map((b, i) => i).filter(i => g.canExit(i)); return [c.find(i => g.level.buses[i].color === h), c.find(i => g.level.buses[i].color !== h)]; });
       await tap(p, b); await settled(p); await tap(p, a); await settled(p); await p.waitForTimeout(400);
@@ -61,7 +73,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       await p.evaluate(() => __bus.start(4)); await tap(p, a); await p.waitForTimeout(1500); // 完全不管，最後要能結算，不會卡死
       for (let k = 0; k < 100 && !await p.locator('#dlg').isVisible(); k++) { await later(30); await p.waitForTimeout(120); }
       ok(await p.locator('#dlg').isVisible(), '放著不管也會結算，不會卡死');
-      await p.evaluate(() => __bus.start(11)); ok(await p.evaluate(() => !__bus.g.timed && __bus.g.tools.slot === 2 && document.getElementById('fare').hidden), '第 11 關維持原本規則');
+      await p.evaluate(() => __bus.start(101)); ok(await p.evaluate(() => !__bus.g.timed && __bus.g.tools.slot === 2 && document.getElementById('fare').hidden), '第 101 關維持原本規則');
     })(),
     (async () => { // 主選單 -> 過關 -> 存檔
       const p = await open(); await p.locator('#bPlay').tap();
@@ -71,7 +83,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       await p.locator('#bLevels').tap(); ok(await p.locator('#grid button:enabled').count() === 2, '選關頁只開放已解鎖的關卡'); await p.screenshot({ path: '/tmp/t/levels.png' });
     })(),
     (async () => { // 故意塞滿 -> 失敗 -> 退一步 -> 道具
-      const p = await open(); await p.evaluate(() => __bus.start(30));
+      const p = await open(); await p.evaluate(() => __bus.start(130));
       for (let k = 0; k < 40; k++) {
         await settled(p); if (await p.evaluate(() => __bus.over || __bus.g.stuck())) break;
         const i = await p.evaluate(() => { const g = __bus.g, c = g.level.buses.map((b, i) => i).filter(i => g.canExit(i)); return c.find(i => g.level.buses[i].color !== g.queue[g.head] && !g.slots.some(v => v && g.level.buses[v.bus].color === g.level.buses[i].color)) ?? c[0]; });
@@ -86,19 +98,19 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       await tap(p, blocked); await p.waitForTimeout(900); ok(await p.evaluate(i => __bus.g.inLot[i], blocked), '被擋住的車開不走');
       await p.locator('#tVip').tap(); await tap(p, blocked); await p.waitForTimeout(450); await p.screenshot({ path: '/tmp/t/vip.png' }); ok(await p.evaluate(i => !__bus.g.inLot[i], blocked), '直升機可以吊走被擋住的車');
     })(),
-    ...[17, 40, 105].map(async n => { // 亂點、亂退，檢查人數永遠對得上
+    ...[17, 40, 105, 110].map(async n => { // 亂點、亂退，檢查人數永遠對得上
       const p = await open(); await p.evaluate(n => __bus.start(n), n); let bad = 0, wins = 0;
       const t = Date.now(); let k = 0;
       while (Date.now() - t < 25000) {
         k++; const c = await p.evaluate(() => __bus.g.level.buses.map((b, i) => i).filter(i => __bus.g.canExit(i) && __bus.ents.some(e => e.id === i && e.st === 'lot')));
-        if (await p.locator('#dlg').isVisible()) { if (await dlg(p) === '全部送達！') { wins++; break; } await p.locator('#dB button').nth(k % 2).tap(); }
+        if (await p.locator('#dlg').isVisible()) { if (/全部送達|過關！/.test(await dlg(p))) { wins++; break; } await p.locator('#dB button').nth(k % 2).tap(); }
         else if (k % 9 === 0 && await p.locator('#tUndo').isEnabled()) await p.locator('#tUndo').tap({ timeout: 500 }).catch(() => {});
         else if (c.length) { const q = await p.evaluate(i => { const e = __bus.ents.find(e => e.id === i), V = __bus.V; return e && [V.ox + e.x * V.u, V.top + (e.y - 8 * e.k) * V.u]; }, c[k * 7 % c.length]); if (q) await p.touchscreen.tap(q[0], q[1]); }
-        bad += await p.evaluate(() => { const g = __bus.g, d = {}; g.level.buses.forEach((b, i) => { if (g.inLot[i]) d[b.color] = (d[b.color] || 0) + b.cap; }); g.slots.forEach(v => { if (v) { const b = g.level.buses[v.bus]; d[b.color] = (d[b.color] || 0) + b.cap - v.filled; } }); g.queue.slice(g.head).forEach(c => { d[c] = (d[c] || 0) - 1; }); return Object.values(d).some(v => v) ? 1 : 0; });
+        bad += await p.evaluate(() => { const g = __bus.g, d = {}; if (g.timed) return g.left() + g.lostCount + g.head === g.level.queue.length && g.pid.length === g.queue.length && new Set(g.pid).size === g.pid.length ? 0 : 1; g.level.buses.forEach((b, i) => { if (g.inLot[i]) d[b.color] = (d[b.color] || 0) + b.cap; }); g.slots.forEach(v => { if (v) { const b = g.level.buses[v.bus]; d[b.color] = (d[b.color] || 0) + b.cap - v.filled; } }); g.queue.slice(g.head).forEach(c => { d[c] = (d[c] || 0) - 1; }); return Object.values(d).some(v => v) ? 1 : 0; });
         await p.waitForTimeout(60);
       }
-      ok(bad === 0, `第 ${n} 關亂點 ${k} 次，座位與乘客數始終一致`);
+      ok(bad === 0, `第 ${n} 關亂點 ${k} 次，人數始終對得上`);
     })
-  ].map(q => q.catch(e => ok(false, e.message.split('\n')[0] + (e.stack.match(/playtest.js:\d+/) || '')))));
+  ]).map(q => q.catch(e => ok(false, e.message.split('\n')[0] + (e.stack.match(/playtest.js:\d+/) || '')))));
   ok(!errs.length, '沒有程式錯誤 ' + errs.slice(0, 3).join('|')); console.log(out.join('\n')); await b.close();
 })();

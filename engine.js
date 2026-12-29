@@ -378,6 +378,51 @@
     return best;
   }
 
+  /* 完整搜尋：不用道具、指定車位數時有沒有解（優先開最快用得到的車） */
+  function solve(l, slots, limit) {
+    const n = l.buses.length, inLot = new Array(n).fill(true), hits = l.buses.map((b, i) => {
+      const s = sweep(b, 900); return l.buses.map((q, j) => j).filter(j => j !== i && overlap(s, body(l.buses[j]))); });
+    l.garages.forEach(g => g.ids.forEach((i, k) => hits[i].push(...g.ids.slice(0, k))));
+    const seen = new Set(); let nodes = 0;
+    const go = (parked, head, left) => {
+      // 上車
+      parked = parked.map(v => v.slice());
+      for (;;) { const v = parked.find(v => l.buses[v[0]].color === l.queue[head] && head < l.queue.length); if (!v) break; head++; if (!--v[1]) parked.splice(parked.indexOf(v), 1); }
+      if (head === l.queue.length) return [];
+      if (parked.length >= slots) return null;
+      const key = inLot.map(v => (v ? 1 : 0)).join('') + '|' + parked.map(v => v.join(':')).sort();
+      if (seen.has(key)) return null; seen.add(key);
+      if (++nodes > limit) throw new Error('limit');
+      const have = {}; parked.forEach(v => { const c = l.buses[v[0]].color; have[c] = (have[c] || 0) + v[1]; });
+      const first = {}; for (let q = head; q < l.queue.length; q++) { const c = l.queue[q]; if (have[c] > 0) have[c]--; else if (!(c in first)) first[c] = q; }
+      const opts = []; for (let i = 0; i < n; i++) if (inLot[i] && !hits[i].some(j => inLot[j])) opts.push(i);
+      opts.sort((a, b) => (first[l.buses[a].color] ?? 1e6) - (first[l.buses[b].color] ?? 1e6));
+      for (const i of opts) { inLot[i] = false; const r = go(parked.concat([[i, l.buses[i].cap]]), head, left - 1); if (r) return [i, ...r]; inLot[i] = true; }
+      return null;
+    };
+    try { const r = go([], 0, n); return { ok: !!r, path: r, nodes }; } catch (e) { if (e.message !== 'limit') throw e; return { ok: null, nodes }; }
+  }
+
+  /* ---- 倒數秒數：每隔 pace 秒開一台車，剛好能收到 100% 車資 ---- */
+  function lossAt(l, order, pace, wait) {
+    const g = new Game(l, { wait, leaveGap: 1, tools: {} }), sol = order.slice(), due = [], free = [], dt = 0.04;
+    let next = 0, bt = 0;
+    for (let t = 0; !g.won() && t < 900; t += dt) {
+      if (sol.length && t >= next && g.freeSlot() > 0) { const s = g.take(sol.shift()); if (s < 0) return true; g.started = true; due.push([t + 1.4, s]); next = t + pace; }
+      while (due.length && due[0][0] <= t) g.slots[due.shift()[1]].arrived = true;
+      if (t >= bt) { const s = g.board(); if (s >= 0) { bt = t + 0.067; if (g.isFull(s)) free.push([t + 0.24, s]); } }
+      while (free.length && free[0][0] <= t) g.slots[free.shift()[1]] = null;
+      g.tick(dt); if (g.expire()) return true;
+    }
+    return !g.won();
+  }
+  function waitFor(l, pace) {
+    const path = solve(l, BASE_SLOTS, 20000).path, orders = path ? [path, l.solution] : [l.solution];
+    let best = 99, order = l.solution;
+    orders.forEach(o => { for (let w = 3; w < best; w++) if (!lossAt(l, o, pace, w)) { best = w; order = o; } });
+    return { wait: best, order };
+  }
+
   const TUTORIAL = [
     { w: 200, h: 194, garages: [], buses: [
       { x: -50, y: 0, a: 270, cap: 4, color: 0 }, { x: 0, y: 0, a: 270, cap: 4, color: 1 }, { x: 50, y: 0, a: 270, cap: 4, color: 2 }],
@@ -402,6 +447,6 @@
       garages: d[3].map(g => ({ x: g[0], y: g[1], a: g[2], ids: g[3] })), queue: d[4].split('').map(Number), solution: d[5] };
   }
 
-  const api = { Game, ROW, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, sweep, overlap, body, garageBody };
+  const api = { Game, ROW, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, solve, waitFor, lossAt, sweep, overlap, body, garageBody };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

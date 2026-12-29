@@ -19,7 +19,11 @@
   if (!save.items) { // 第一次用車資規則：送道具，試做關卡的星數重新計
     save.items = Object.assign({}, RULES.gift); save.money = 0; save.boss = {};
     for (let i = 1; i <= RULES.lastLevel; i++) delete save.stars[i];
-    store();
+    save.trial = RULES.lastLevel; store();
+  }
+  if ((save.trial || 10) < RULES.lastLevel) { // 後面的關卡也改用車資規則，星數重新計
+    for (let i = (save.trial || 10) + 1; i <= RULES.lastLevel; i++) delete save.stars[i];
+    save.trial = RULES.lastLevel; store();
   }
   const isTimed = n => n <= RULES.lastLevel, isBoss = n => isTimed(n) && n % RULES.bossEvery === 0;
 
@@ -173,19 +177,19 @@
     qShift = 0; deadAt = 0; hud();
   }
   function start(n) {
-    N = n; G = new E.Game(E.getLevel(n, window.LEVELS), isTimed(n) ? { wait: RULES.wait[n] || RULES.waitDefault, leaveGap: RULES.leaveGap, tools: save.items } : null);
+    N = n; G = new E.Game(E.getLevel(n, window.LEVELS), isTimed(n) ? { wait: RULES.wait[n] || window.WAITS[n], leaveGap: RULES.leaveGap, tools: save.items } : null);
     gone = []; floats = []; $('fare').hidden = !G.timed;
     undo = []; conf = []; over = false; setVip(false); mode = 'play'; emerge = {};
     $('home').hidden = $('levels').hidden = $('dlg').hidden = true; $('ui').hidden = false;
     fitLot(); rebuild();
-    hint(isBoss(n) ? '魔王關：100% 車資才能過關' : n === 1 ? '倒數歸零前，派同顏色的公車載走乘客' : n === 2 ? '車會往箭頭方向開，前面有車擋住就出不來' : n === 3 ? '先看隊伍最前面是什麼顏色，再決定開哪台' :
-      n === 9 ? '「?」車要等前面的路空出來，才知道是什麼顏色' : n === 13 ? '車庫裡還有車，前一台開走下一台才會出來' : n % 5 === 0 ? '這關比較難，慢慢想' : '', 5200);
+    hint(['', '倒數歸零前，\n派同顏色的公車載走乘客', '車會往箭頭方向開，\n前面有車擋住就出不來', '先看隊伍最前面的顏色，\n再決定開哪台車',
+      '卡住時可以用下面的道具，\n用完能用車資買', '魔王關！\n收到 100% 車資才能過關'][n]);
   }
   let hintT = 0;
-  function hint(t, ms) { const h = $('hint'); clearTimeout(hintT); if (!t) { h.classList.remove('on'); return; } h.textContent = t; h.classList.add('on'); if (ms) hintT = setTimeout(() => h.classList.remove('on'), ms); }
+  function hint(t, ms) { const h = $('hint'); clearTimeout(hintT); if (!t || N > RULES.hintLevels) { h.classList.remove('on'); return; } h.textContent = t; h.classList.add('on'); if (ms) hintT = setTimeout(() => h.classList.remove('on'), ms); }
   function hud() {
     if (!G) return;
-    $('lvlName').textContent = '第 ' + N + ' 關'; $('wallet').textContent = G.timed ? save.money : ''; people();
+    $('lvlName').textContent = '第 ' + N + ' 關'; $('lvlName').classList.toggle('boss', isBoss(N)); $('wallet').textContent = G.timed ? save.money : ''; people();
     $('tUndo').disabled = !undo.length;
     [['tSlot', 'slot'], ['tSort', 'sort'], ['tVip', 'vip']].forEach(([id, t]) => {
       const n = G.tools[t], em = $(id).querySelector('em'), shop = !!G.timed && !n;
@@ -233,7 +237,7 @@
       sfx.bump(); hint('車位滿了，等車開走或加車位', 1800); return; }
     remember(); const s = G.take(i); deadAt = 0; G.started = true;
     Object.assign(e, { st: 'drive', pts: route(e, s), slot: s, v: 160 }); sfx.go(); popGarage(i, now); hud();
-    if (N <= 3) hint('');
+    hint('');
   }
   function popGarage(i, now) {
     const k = G.garageOf[i]; if (k < 0) return;
