@@ -150,18 +150,22 @@
       this.spend('slot'); this.open++;
       return true;
     }
-    /* 讓車位上那些車要的乘客排到最前面 */
-    sortQueue() {
-      if (!this.tools.sort) return false;
+    /* 讓車位上那些車要的乘客排到最前面；排了也不會變就回傳 null */
+    sortPlan() {
       const need = {};
       const order = this.slots.filter(Boolean).sort((a, b) => a.seq - b.seq);
       order.forEach(v => { const b = this.level.buses[v.bus]; need[b.color] = (need[b.color] || 0) + b.cap - v.filled; });
       const rest = this.queue.slice(this.head), first = [], later = [];
       rest.forEach((c, k) => { const o = { c, p: this.pid[this.head + k] }; if (need[c] > 0) { need[c]--; first.push(o); } else later.push(o); });
-      if (!first.length) return false;
+      if (!first.length) return null;
       const rank = {}; order.forEach((v, k) => { const c = this.level.buses[v.bus].color; if (!(c in rank)) rank[c] = k; });
       first.sort((a, b) => rank[a.c] - rank[b.c]);
       const all = first.concat(later);
+      return all.some((o, k) => o.c !== rest[k]) ? all : null;
+    }
+    sortQueue() {
+      const all = this.tools.sort ? this.sortPlan() : null;
+      if (!all) return false;
       this.queue = this.queue.slice(0, this.head).concat(all.map(o => o.c));
       this.pid = this.pid.slice(0, this.head).concat(all.map(o => o.p));
       this.spend('sort');
