@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Crazy Bus Delivery</title>
+<meta name="description" content="沒有廣告的公車載客益智遊戲">
+<meta name="theme-color" content="#7cc46b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Crazy Bus">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="ui">
+  <header id="hud">
+    <button class="round" id="bHome" aria-label="回主選單"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z"/></svg></button>
+    <div id="lvl"><b id="lvlName">第 1 關</b><span id="left"></span></div>
+    <button class="round" id="bRestart" aria-label="重玩這一關"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 1-6.6 4.7l2.3.8A4.6 4.6 0 1 0 12 7.4V10L7.5 6.2 12 2.4z"/></svg></button>
+    <button class="round" id="bSound" aria-label="聲音開關"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="wave" d="M14.5 8.5a5 5 0 0 1 0 7M17 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>
+  </header>
+  <div id="hint" role="status"></div>
+  <footer id="tools">
+    <button id="tUndo"><i><svg viewBox="0 0 24 24"><path d="M10 5v4c6 0 9.500 3 10 10-2-3.700-5-5-10-5v4L3 11.500z"/></svg></i>退一步</button>
+    <button id="tSlot"><i><svg viewBox="0 0 24 24"><path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></svg><em></em></i>加車位</button>
+    <button id="tSort"><i><svg viewBox="0 0 24 24"><path d="M4 5h16v3H4zM4 10.500h11v3H4zM4 16h6v3H4z"/></svg><em></em></i>排隊伍</button>
+    <button id="tVip"><i><svg viewBox="0 0 24 24"><path d="M3 5h18v2h-8v3c4 0 7 2.500 7 7H9l-2-4-4-1V9h2l1.500 1H11V7H3z"/></svg><em></em></i>直升機</button>
+  </footer>
+</div>
+<section id="home" class="screen">
+  <h1><span>Crazy Bus</span><span>Delivery</span></h1>
+  <p>把同色的乘客全部載走</p>
+  <button class="big" id="bPlay">開始</button>
+  <button class="ghost" id="bLevels">選關卡</button>
+</section>
+<section id="levels" class="screen" hidden>
+  <div class="bar"><button class="round" id="bBack" aria-label="返回"><svg viewBox="0 0 24 24"><path d="M15.500 4 18 6.500 12.500 12l5.500 5.500L15.500 20l-8-8z"/></svg></button><h2>選關卡</h2></div>
+  <div id="grid"></div>
+</section>
+<section id="dlg" class="screen" hidden>
+  <div class="card"><div id="stars"></div><h2 id="dT"></h2><p id="dP"></p><div id="dB"></div></div>
+</section>
+<script src="engine.js"></script>
+<script src="levels.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

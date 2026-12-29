@@ -1,0 +1,65 @@
+// 用真的瀏覽器點擊試玩（需要 playwright）：node tools/playtest.js
+const { chromium } = require('playwright'), path = require('path'), E = require('../engine.js');
+const url = 'file://' + path.join(__dirname, '../index.html'), errs = [], out = [];
+const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
+(async () => {
+  const b = await chromium.launch();
+  const open = async (w = 390, h = 664) => {
+    const p = await (await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true })).newPage();
+    p.on('pageerror', e => errs.push(e.message)); await p.goto(url); return p;
+  };
+  const tap = async (p, i) => {
+    await p.waitForFunction(i => { const e = __bus.ents.find(e => e.id === i); return e && e.st === 'lot'; }, i, { timeout: 8000 });
+    const q = await p.evaluate(i => { const e = __bus.ents.find(e => e.id === i), V = __bus.V; return [V.ox + e.x * V.u, V.top + (e.y - 8 * e.k) * V.u]; }, i);
+    await p.touchscreen.tap(q[0], q[1]);
+  };
+  const settled = p => p.waitForFunction(() => __bus.over || (__bus.ents.every(e => e.st === 'lot' || e.st === 'park') && __bus.g.target() < 0), null, { timeout: 30000 });
+  const dlg = p => p.locator('#dT').textContent();
+  const solve = async (n, w, h) => {
+    const p = await open(w, h); await p.evaluate(n => __bus.start(n), n);
+    const sol = await p.evaluate(() => __bus.g.level.solution);
+    for (const i of sol) { await tap(p, i); await settled(p); }
+    await p.waitForSelector('#dlg:not([hidden])', { timeout: 20000 });
+    ok(await dlg(p) === '全部送達！', `第 ${n} 關照解法點完會過關 (${w}x${h})`); return p;
+  };
+  await Promise.all([
+    solve(1, 390, 664), solve(2, 375, 553), solve(13, 390, 763), solve(25, 1280, 800), solve(45, 430, 800),
+    (async () => { // 主選單 -> 過關 -> 存檔
+      const p = await open(); await p.locator('#bPlay').tap();
+      for (const i of [0, 1, 2]) await tap(p, i); // 連點不等
+      await p.waitForSelector('#dlg:not([hidden])', { timeout: 15000 }); await p.screenshot({ path: '/tmp/t/win.png' });
+      await p.reload(); ok((await p.locator('#bPlay').textContent()).includes('2'), '過關後重新整理，進度還在');
+      await p.locator('#bLevels').tap(); ok(await p.locator('#grid button:enabled').count() === 2, '選關頁只開放已解鎖的關卡'); await p.screenshot({ path: '/tmp/t/levels.png' });
+    })(),
+    (async () => { // 故意塞滿 -> 失敗 -> 退一步 -> 道具
+      const p = await open(); await p.evaluate(() => __bus.start(30));
+      for (let k = 0; k < 40; k++) {
+        await settled(p); if (await p.evaluate(() => __bus.over || __bus.g.stuck())) break;
+        const i = await p.evaluate(() => { const g = __bus.g, c = g.level.buses.map((b, i) => i).filter(i => g.canExit(i)); return c.find(i => g.level.buses[i].color !== g.queue[g.head] && !g.slots.some(v => v && g.level.buses[v.bus].color === g.level.buses[i].color)) ?? c[0]; });
+        await tap(p, i);
+      }
+      await p.waitForSelector('#dlg:not([hidden])', { timeout: 8000 }); ok(await dlg(p) === '車位塞滿了', '車位塞滿會跳出失敗'); await p.screenshot({ path: '/tmp/t/lose.png' });
+      await p.getByText('退一步').last().tap(); await p.waitForTimeout(300);
+      ok(await p.evaluate(() => !__bus.over && __bus.g.freeSlot() > 0), '退一步後可以繼續');
+      await p.locator('#tSlot').tap(); ok(await p.evaluate(() => __bus.g.open) === 6, '加車位');
+      const left = await p.evaluate(() => __bus.g.left()); await p.locator('#tSort').tap(); await p.waitForTimeout(3000); ok(await p.evaluate(() => __bus.g.left()) < left, '排隊伍後乘客會上車');
+      const blocked = await p.evaluate(() => { const g = __bus.g; return g.level.buses.findIndex((b, i) => g.present(i) && !g.canExit(i)); });
+      await tap(p, blocked); await p.waitForTimeout(900); ok(await p.evaluate(i => __bus.g.inLot[i], blocked), '被擋住的車開不走');
+      await p.locator('#tVip').tap(); await tap(p, blocked); await p.waitForTimeout(450); await p.screenshot({ path: '/tmp/t/vip.png' }); ok(await p.evaluate(i => !__bus.g.inLot[i], blocked), '直升機可以吊走被擋住的車');
+    })(),
+    ...[17, 40, 105].map(async n => { // 亂點、亂退，檢查人數永遠對得上
+      const p = await open(); await p.evaluate(n => __bus.start(n), n); let bad = 0, wins = 0;
+      const t = Date.now(); let k = 0;
+      while (Date.now() - t < 25000) {
+        k++; const c = await p.evaluate(() => __bus.g.level.buses.map((b, i) => i).filter(i => __bus.g.canExit(i) && __bus.ents.some(e => e.id === i && e.st === 'lot')));
+        if (await p.locator('#dlg').isVisible()) { if (await dlg(p) === '全部送達！') { wins++; break; } await p.locator('#dB button').nth(k % 2).tap(); }
+        else if (k % 9 === 0 && await p.locator('#tUndo').isEnabled()) await p.locator('#tUndo').tap({ timeout: 500 }).catch(() => {});
+        else if (c.length) { const q = await p.evaluate(i => { const e = __bus.ents.find(e => e.id === i), V = __bus.V; return e && [V.ox + e.x * V.u, V.top + (e.y - 8 * e.k) * V.u]; }, c[k * 7 % c.length]); if (q) await p.touchscreen.tap(q[0], q[1]); }
+        bad += await p.evaluate(() => { const g = __bus.g, d = {}; g.level.buses.forEach((b, i) => { if (g.inLot[i]) d[b.color] = (d[b.color] || 0) + b.cap; }); g.slots.forEach(v => { if (v) { const b = g.level.buses[v.bus]; d[b.color] = (d[b.color] || 0) + b.cap - v.filled; } }); g.queue.slice(g.head).forEach(c => { d[c] = (d[c] || 0) - 1; }); return Object.values(d).some(v => v) ? 1 : 0; });
+        await p.waitForTimeout(60);
+      }
+      ok(bad === 0, `第 ${n} 關亂點 ${k} 次，座位與乘客數始終一致`);
+    })
+  ].map(q => q.catch(e => ok(false, e.message.split('\n')[0]))));
+  ok(!errs.length, '沒有程式錯誤 ' + errs.slice(0, 3).join('|')); console.log(out.join('\n')); await b.close();
+})();
