@@ -18,7 +18,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
   const solve = async (n, w, h) => {
     const p = await open(w, h); await p.evaluate(n => __bus.start(n), n);
     const sol = await p.evaluate(() => __bus.g.level.solution);
-    for (const i of sol) { await tap(p, i); await settled(p); }
+    for (const i of sol) { await tap(p, i); await p.waitForFunction(i => !__bus.g.inLot[i], i, { timeout: 5000 }); await settled(p); }
     await p.waitForSelector('#dlg:not([hidden])', { timeout: 20000 });
     ok(await dlg(p) === '全部送達！', `第 ${n} 關照解法點完會過關 (${w}x${h})`); return p;
   };
@@ -41,7 +41,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
       await p.waitForSelector('#dlg:not([hidden])', { timeout: 8000 }); ok(await dlg(p) === '車位塞滿了', '車位塞滿會跳出失敗'); await p.screenshot({ path: '/tmp/t/lose.png' });
       await p.getByText('退一步').last().tap(); await p.waitForTimeout(300);
       ok(await p.evaluate(() => !__bus.over && __bus.g.freeSlot() > 0), '退一步後可以繼續');
-      await p.locator('#tSlot').tap(); ok(await p.evaluate(() => __bus.g.open) === 6, '加車位');
+      await p.locator('#tSlot').tap(); ok(await p.evaluate(() => __bus.g.open) === E.BASE_SLOTS + 1, '加車位');
       const left = await p.evaluate(() => __bus.g.left()); await p.locator('#tSort').tap(); await p.waitForTimeout(3000); ok(await p.evaluate(() => __bus.g.left()) < left, '排隊伍後乘客會上車');
       const blocked = await p.evaluate(() => { const g = __bus.g; return g.level.buses.findIndex((b, i) => g.present(i) && !g.canExit(i)); });
       await tap(p, blocked); await p.waitForTimeout(900); ok(await p.evaluate(i => __bus.g.inLot[i], blocked), '被擋住的車開不走');

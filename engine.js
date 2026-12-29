@@ -4,7 +4,7 @@
   const BW = 26;                       // 車寬
   const LEN = { 4: 42, 6: 58, 10: 82 }; // 座位數 -> 車長
   const GARAGE = 40;                   // 車庫邊長
-  const BASE_SLOTS = 5, EXTRA_SLOTS = 2;
+  const BASE_SLOTS = 4, EXTRA_SLOTS = 2;
   const RAD = Math.PI / 180;
 
   /* ---------- 幾何：有方向的矩形 {x,y,a(度),l,w} ---------- */
@@ -298,18 +298,18 @@
 
   /* 第 n 關的設定：慢慢變難，每 5 關一個難關 */
   function params(n) {
-    const kinds = Object.keys(FIELDS), hard = n % 5 === 0, t = Math.min(1, n / 60);
-    const size = Math.min(37, Math.round(9 + n * 0.55 + (hard ? 3 : 0)));
+    const kinds = Object.keys(FIELDS), hard = n % 5 === 0, t = Math.min(1, n / 40);
+    const size = Math.min(38, Math.round(10 + n * 0.75 + (hard ? 3 : 0)));
     const garages = n < 13 ? 0 : hard ? 2 : n % 3 === 1 ? 1 : 0;
     const w = Math.round(230 + 130 * Math.min(1, size / 30)), h = Math.round(w * 0.97);
     return {
       kind: n <= 3 ? 'grid' : kinds[(n * 4 + Math.floor(n / 9)) % kinds.length],
       w, h, n: size, mirror: n % 2 === 0, cross: n % 3 === 0 ? 0.35 : 0.15, garages,
-      colors: Math.min(9, 3 + Math.floor(n / 6) + (hard ? 1 : 0)),
+      colors: Math.min(9, (n < 4 ? 3 : 4) + Math.floor(n / 6) + (hard ? 1 : 0)),
       caps: n < 4 ? [4, 6] : [4, 6, 6, 10], tangle: 0.35 + 0.6 * t,
       hidden: n < 9 ? 0 : (hard || n % 4 === 1) ? 2 + Math.floor(t * 4) : 0,
-      depth: n < 4 ? 2 : hard ? 5 : 3 + (n > 25 && n % 2 ? 1 : 0), whole: 0.75 - 0.35 * t,
-      target: n < 4 ? 1 : hard ? 0.6 - 0.35 * t : 0.95 - 0.35 * t
+      depth: n < 4 ? 2 : hard || n > 12 ? 4 : 3, whole: 0.75 - 0.35 * t,
+      target: n < 4 ? 1 : hard ? 0.35 - 0.27 * t : 0.75 - 0.45 * t
     };
   }
   /* 挑一個最接近目標難度、而且驗證過能解的版本 */
@@ -349,6 +349,6 @@
       garages: d[3].map(g => ({ x: g[0], y: g[1], a: g[2], ids: g[3] })), queue: d[4].split('').map(Number), solution: d[5] };
   }
 
-  const api = { Game, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, overlap, body, garageBody };
+  const api = { Game, BW, LEN, GARAGE, BASE_SLOTS, EXTRA_SLOTS, getLevel, makeLevel, params, pack, unpack, replay, winRate, sweep, overlap, body, garageBody };
   if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

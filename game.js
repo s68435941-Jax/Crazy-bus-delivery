@@ -65,7 +65,7 @@
     V.road = { l: V.lx - hw - 11, r: V.lx + hw + 11, t: ROAD_Y, b: V.ly + hh + 11 };
   }
   const lot = (x, y) => [V.lx + x * V.s, V.ly + y * V.s];
-  const slotX = s => 26 + s * 48.3;
+  const slotX = s => 195 + (s - (E.BASE_SLOTS + E.EXTRA_SLOTS) / 2) * 55;
 
   /* ---------- 車子圖：一層一層往上疊出立體感 ---------- */
   const sprites = new Map();
@@ -145,14 +145,14 @@
   function drawPerson(c, x, y, k) { const s = personSprite(c); cx.drawImage(s, x - 10 * k, y - 28 * k, 20 * k, 30 * k); }
 
   /* ---------- 遊戲狀態 ---------- */
-  let G = null, N = 1, mode = 'home', ents = [], fly = [], conf = [], undo = [], qShift = 0, lastBoard = 0, deadAt = 0, vipMode = false, over = false, emerge = {};
+  let G = null, N = 1, mode = 'home', ents = [], fly = [], conf = [], undo = [], qShift = 0, lastBoard = 0, deadAt = 0, vipMode = false, over = false, pending = -1, emerge = {};
   const entOf = id => ents.find(e => e.id === id);
   function busEnt(i) {
     const b = G.level.buses[i], [x, y] = lot(b.x, b.y);
     return { id: i, color: b.color, cap: b.cap, x, y, a: b.a, k: V.s, big: true, st: 'lot' };
   }
   function rebuild() {
-    ents = []; fly = [];
+    ents = []; fly = []; pending = -1;
     G.level.buses.forEach((b, i) => { if (G.present(i)) ents.push(busEnt(i)); });
     G.slots.forEach((v, s) => {
       if (!v) return;
@@ -206,7 +206,10 @@
       const d = Math.min(G.room(i), 200) * V.s, j = G.blockers(i, G.room(i) + 2)[0];
       Object.assign(e, { st: 'bump', t: 0, bx: e.x, by: e.y, d }); const o = entOf(j); if (o) o.hitBy = now + 120; sfx.bump(); return;
     }
-    if (G.freeSlot() < 0) { sfx.bump(); hint('車位滿了，等車開走或加車位', 1800); return; }
+    if (G.freeSlot() < 0) {
+      /* 還有人在上車，馬上可能空出車位：先記住這台，空了就開 */
+      if (G.target() >= 0 || G.slots.some((v, s) => v && (!v.arrived || G.isFull(s)))) { pending = i; return; }
+      sfx.bump(); hint('車位滿了，等車開走或加車位', 1800); return; }
     remember(); const s = G.take(i); deadAt = 0;
     Object.assign(e, { st: 'drive', pts: route(e, s), slot: s, v: 160 }); sfx.go(); popGarage(i, now); hud();
     if (N <= 3) hint('');
@@ -261,10 +264,11 @@
       if (f.t >= 1) {
         f.dead = true; const e = entOf(f.bus); if (!e) continue;
         e.count--; e.hit = now; sfx.pop();
-        if (e.count === 0) { G.slots[e.slot] = null; delete e.count; e.st = 'leave'; e.v = 60; sfx.full(); }
+        if (e.count === 0) { G.slots[e.slot] = null; delete e.count; e.st = 'leave'; e.v = 60; sfx.full(); if (pending >= 0 && G.freeSlot() > 0) { const i = pending; pending = -1; tapBus(i, now); } }
       }
     }
     if (fly.some(f => f.dead)) { fly = fly.filter(f => !f.dead); $('left').textContent = '剩 ' + G.left() + ' 人'; }
+    if (!fly.length && !moving && G.target() < 0) pending = -1;
     if (!over && !fly.length && !moving) {
       if (G.won()) win();
       else if (G.stuck()) { deadAt = deadAt || now; if (now - deadAt > 450) lose(); }
@@ -400,7 +404,7 @@
   cv.addEventListener('pointerdown', ev => {
     wake(); if (mode !== 'play' || over) return;
     const x = (ev.clientX - V.ox) / V.u, y = (ev.clientY - V.top) / V.u, now = performance.now();
-    if (y > 138 && y < 206) { for (let s = G.open + 1; s <= E.BASE_SLOTS + E.EXTRA_SLOTS; s++) if (Math.abs(x - slotX(s)) < 24) return useSlot(); return; }
+    if (y > 138 && y < 206) { for (let s = G.open + 1; s <= E.BASE_SLOTS + E.EXTRA_SLOTS; s++) if (Math.abs(x - slotX(s)) < 27) return useSlot(); return; }
     let best = null, bd = 1e9;
     ents.forEach(e => {
       if (e.st !== 'lot') return;

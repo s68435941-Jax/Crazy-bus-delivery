@@ -23,6 +23,7 @@
 | `levels.js` | 第 3 到 100 關的資料（自動產生） |
 | `tools/build-levels.js` | 重新產生關卡 |
 | `tools/check-levels.js` | 檢查每一關都能過關 |
+| `tools/solve.js` | 完整搜尋，查指定車位數時有沒有解 |
 | `tools/playtest.js` | 用瀏覽器自動試玩（需要 Playwright） |
 
 不需要編譯，直接打開 `index.html` 就能執行。
