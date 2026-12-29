@@ -25,6 +25,7 @@
     for (let i = (save.trial || 10) + 1; i <= RULES.lastLevel; i++) delete save.stars[i];
     save.trial = RULES.lastLevel; store();
   }
+  save.max = Math.min(save.max, RULES.lastLevel);
   const isTimed = n => n <= RULES.lastLevel, isBoss = n => isTimed(n) && n % RULES.bossEvery === 0;
 
   /* ---------- 音效（全部用程式合成） ---------- */
@@ -447,7 +448,12 @@
     $('dT').textContent = title; $('dP').textContent = text; $('stars').innerHTML = '';
     if (stars) for (let i = 0; i < 3; i++) $('stars').insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" class="' + (i < stars ? 'on' : '') + '"><path d="M12 2.500 15 9l7 .8-5.200 4.800L18.200 21.500 12 18l-6.200 3.500 1.400-6.900L2 9.800 9 9z"/></svg>');
     $('dB').innerHTML = '';
-    buttons.forEach(([t, f, main]) => { const b = document.createElement('button'); b.className = main ? 'big' : 'ghost'; b.textContent = t; b.onclick = () => { wake(); $('dlg').hidden = true; f(); }; $('dB').append(b); });
+    buttons.forEach(([t, f, main]) => {
+      const link = typeof f === 'string', b = document.createElement(link ? 'a' : 'button'); b.className = main ? 'big' : 'ghost'; b.textContent = t;
+      if (link) { b.href = f; b.target = '_blank'; b.rel = 'noopener'; } // 開新分頁，遊戲畫面留著
+      else b.onclick = () => { wake(); $('dlg').hidden = true; f(); };
+      $('dB').append(b);
+    });
     $('dlg').hidden = false;
   }
   function win() {
@@ -463,14 +469,15 @@
   function finish() {
     over = true; const n = N, g = G, r = G.ratio(), st = RULES.stars.filter(x => r >= x).length, got = G.head * RULES.fare;
     if (!st) { sfx.lose(); return later(g, () => dialog('車資太少', '只收到 ' + Math.floor(r * 100) + '%，至少要 ' + RULES.stars[0] * 100 + '% 才能過關', 0, [['重玩這一關', () => start(n), 1]])); }
-    sfx.win(); save.stars[n] = Math.max(save.stars[n] || 0, st); save.max = Math.max(save.max, n + 1); save.money += got;
+    sfx.win(); save.stars[n] = Math.max(save.stars[n] || 0, st); save.max = Math.min(RULES.lastLevel, Math.max(save.max, n + 1)); save.money += got;
     let text = '收到 ' + Math.floor(r * 100) + '% 車資，賺 ' + got + (G.lostCount ? '\n有 ' + G.lostCount + ' 位乘客生氣走了' : '');
     if (isBoss(n) && !save.boss[n]) {
       const k = Object.keys(ITEM)[Math.floor(Math.random() * 3)]; save.boss[n] = 1; G.tools[k]++; text += '\n魔王關獎勵：' + ITEM[k] + ' 1 個';
     }
     hud(); confetti();
     const cheer = RULES.congrats[n]; if (cheer) [1200, 2400, 3600, 4800].forEach(t => setTimeout(() => { if (G === g) confetti(); }, t));
-    later(g, () => dialog(cheer || (isBoss(n) ? '魔王關過關！' : r >= 1 ? '全部送達！' : '過關！'), text, st, [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]));
+    later(g, () => dialog(cheer || (isBoss(n) ? '魔王關過關！' : r >= 1 ? '全部送達！' : '過關！'), text, st,
+      n === RULES.lastLevel ? [RULES.finalLink.concat(1), ['再玩一次', () => start(n)], ['回主選單', home]] : [['下一關', () => start(n + 1), 1], ['再玩一次', () => start(n)]]));
   }
   function bossFail() {
     over = true; sfx.lose(); const n = N;
@@ -522,7 +529,7 @@
   function home() { mode = 'home'; $('home').hidden = false; $('ui').hidden = $('levels').hidden = $('dlg').hidden = true; $('bPlay').textContent = save.max > 1 ? '玩第 ' + save.max + ' 關' : '開始'; }
   btn('bHome', home); btn('bBack', home);
   btn('bLevels', () => {
-    const g = $('grid'), n = Math.max(100, Math.ceil((save.max + 5) / 5) * 5); g.innerHTML = '';
+    const g = $('grid'), n = RULES.lastLevel; g.innerHTML = '';
     for (let i = 1; i <= n; i++) {
       const b = document.createElement('button'), s = document.createElement('small'); b.textContent = i; s.textContent = '★'.repeat(save.stars[i] || 0); b.append(s);
       if (i % 5 === 0) b.className = 'hard'; b.disabled = i > save.max; b.onclick = () => { wake(); start(i); }; g.append(b);

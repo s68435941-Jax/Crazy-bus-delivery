@@ -63,6 +63,7 @@ svg{width:24px;height:24px;fill:#fff;display:block}
 .card h2{font-size:26px;line-height:1.3;white-space:pre-line}
 .card p{white-space:pre-line;margin:6px 0 18px;font-size:16px;line-height:1.5;color:#4b5874}
 #dB{display:grid;gap:10px}
+#dB a{display:block;text-decoration:none}
 #dB .big{width:100%;font-size:19px}
 #dB .ghost{background:#e8edf6}
 #tools em.buy{background:#22304f;color:#ffd23f;padding:0 6px;right:50%;transform:translateX(50%);white-space:nowrap}
