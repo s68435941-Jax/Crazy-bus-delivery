@@ -30,7 +30,7 @@
 
   /* 成就要用的紀錄：不用道具通關、用道具通關、最快秒數、退一步次數、已達成 */
   ['clean', 'dirty', 'time', 'ach'].forEach(k => { save[k] = save[k] || {}; });
-  save.undos = save.undos || 0; save.fresh = save.fresh || []; // fresh：剛達成、還沒在過關畫面顯示的成就
+  save.undos = save.undos || 0; save.angry = save.angry || 0; save.fresh = save.fresh || []; // fresh：剛達成、還沒在過關畫面顯示的成就
 
   /* ---------- 音效（全部用程式合成） ---------- */
   let ac = null;
@@ -338,6 +338,7 @@
     const out = G.expire();
     if (out) {
       const [x, y] = qPos(out.i); gone.push({ c: out.c, x, y, t: 0 }); sfx.angry(); people(); deadAt = 0;
+      save.angry++; store(); award(); // 失敗或重玩的關卡也算
       if (isBoss(N)) return bossFail();
     }
     for (const e of ents) if (e.st === 'park' && G.idle(e.slot) && !fly.some(f => f.bus === e.id)) depart(e, now);

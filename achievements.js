@@ -8,6 +8,7 @@
   const FAST = 50;
   const pass = (id, name, goal) => ({ id, name, how: '通關第 ' + goal + ' 關', goal, now: best, unit: '關' });
   const money = (id, name, goal) => ({ id, name, how: '錢包存到 ' + goal.toLocaleString('en-US'), goal, now: s => s.money, unit: '' });
+  const angry = (id, name, goal) => ({ id, name, how: '累計讓 ' + goal + ' 個乘客生氣離開', goal, now: s => s.angry, unit: '人' });
   const LIST = [
     pass('driver5', '見習職業司機', 5),
     pass('driver15', '專業職業司機', 15),
@@ -21,7 +22,10 @@
     money('money1', '第一桶金', 10000),
     money('money5', '小開', 30000),
     money('money15', '郭台銘', 60000),
-    { id: 'undo', name: '退一步來說', how: '點擊退一步 500 次', goal: 500, now: s => s.undos, unit: '次' }
+    { id: 'undo', name: '退一步來說', how: '點擊退一步 500 次', goal: 500, now: s => s.undos, unit: '次' },
+    angry('angry10', '載得不錯下次別載了?', 10),
+    angry('angry30', '不想幹直接說', 30),
+    angry('angry100', '樹懶?', 100)
   ];
   if (typeof module !== 'undefined') module.exports = LIST; else root.ACHIEVEMENTS = LIST;
 })(typeof window !== 'undefined' ? window : globalThis);

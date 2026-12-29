@@ -56,10 +56,10 @@ const { chromium } = require('playwright');
       console.log(JSON.stringify(secs));
       await p.locator('.redo').first().scrollIntoViewIfNeeded();
       await p.locator('#achHide').tap();
-      ok((await p.locator('.ach.done').count()) === 0 && (await p.locator('.ach').count()) === 7, '隱藏已完成');
+      ok((await p.locator('.ach.done').count()) === 0 && (await p.locator('.ach').count()) === 10, '隱藏已完成');
       await p.reload();
       await p.locator('#bAch').tap();
-      ok((await p.locator('.ach').count()) === 7, '隱藏設定會記住');
+      ok((await p.locator('.ach').count()) === 10, '隱藏設定會記住');
       await p.locator('.redo button').first().tap();
       ok((await p.locator('#lvlName').textContent()).includes('第 3 關'), '點關卡直接重刷');
       await win(p, 3, {});
@@ -75,7 +75,7 @@ const { chromium } = require('playwright');
       for (let i = 1; i < 40; i++) all[i] = 1;
       const t = {};
       for (let i = 1; i < 10; i++) t[i] = 20;
-      const p = await open({ ...base, max: 40, stars: all, clean: all, time: t, money: 59000, undos: 499, ach: { money1: 1, money5: 1 } });
+      const p = await open({ ...base, max: 40, stars: all, clean: all, time: t, money: 59000, undos: 499, angry: 100, ach: { money1: 1, money5: 1 } });
       await win(p, 40, { t: 29 });
       let s = await S(p);
       await p.waitForTimeout(900);
@@ -104,7 +104,16 @@ const { chromium } = require('playwright');
     (async () => {
       const p = await open(null);
       await p.waitForTimeout(300);
-      ok((await p.locator('#toast.on').count()) === 0 && (await p.locator('#achN').textContent()) === '0/10', '新玩家 0/10');
+      ok((await p.locator('#toast.on').count()) === 0 && (await p.locator('#achN').textContent()) === '0/13', '新玩家 0/13');
+      // 真的讓乘客等到生氣：一般關走 9 人，重玩後在魔王關再走 1 人
+      const out = async (n, k) => {
+        await p.evaluate(n => { __bus.start(n); __bus.g.started = true; }, n); await p.waitForTimeout(100);
+        for (let i = 0; i < 200 && (await p.evaluate(() => __bus.g.lostCount)) < k; i++) { await p.evaluate(() => { __bus.g.clock += 30; }); await p.waitForTimeout(40); }
+      };
+      await out(6, 9); const a9 = await S(p); await out(10, 1); const a10 = await S(p);
+      ok(a9.angry >= 9 && a10.angry === a9.angry + 1 && a10.ach.angry10 && !a10.ach.angry30, '生氣人數跨關累計，失敗的魔王關也算 ' + a10.angry);
+      await win(p, 7); ok((await p.locator('#dA').innerText()).includes('載得不錯下次別載了?'), '過關畫面顯示生氣成就');
+      await p.locator('#dB').getByText('再玩一次').tap();
       await p.evaluate(() => __bus.start(6));
       await p.locator('#tSlot').tap();
       ok((await p.evaluate(() => __bus.g.used)) === 1, '用道具計數');
