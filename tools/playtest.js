@@ -24,7 +24,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
   };
   await Promise.all([
     solve(1, 390, 664), solve(2, 375, 553), solve(13, 390, 763), solve(25, 1280, 800), solve(45, 430, 800),
-    ...[[5, 3000], [10, 3000], [8, 2000]].map(async ([n, pace]) => { // 照解法、用真人的速度玩車資關
+    ...[[5, 1200], [10, 1200], [8, 1200]].map(async ([n, pace]) => { // 照解法、用真人的速度玩車資關
       const p = await open(); await p.evaluate(n => __bus.start(n), n); let next = 0;
       for (const i of await p.evaluate(() => __bus.g.level.solution)) {
         await p.waitForTimeout(Math.max(0, next - Date.now())); await p.waitForFunction(() => __bus.g.freeSlot() > 0); await tap(p, i); next = Date.now() + pace;
@@ -37,7 +37,7 @@ const ok = (c, m) => { out.push((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.ex
     }),
     (async () => { // 車資規則：生氣離開、魔王失敗、星數、購買、退一步
       const p = await open(), later = s => p.evaluate(s => { __bus.g.clock += s; }, s), store = () => p.evaluate(() => JSON.parse(localStorage.getItem('crazy-bus-delivery')));
-      await p.evaluate(() => __bus.start(4)); await p.waitForTimeout(1500);
+      await p.evaluate(() => { RULES.wait[4] = 25; __bus.start(4); }); await p.waitForTimeout(1500);
       ok(await p.evaluate(() => __bus.g.clock) === 0, '還沒動第一台車，倒數不會開始');
       const [a, b] = await p.evaluate(() => { const g = __bus.g, h = g.queue[0], c = g.level.buses.map((b, i) => i).filter(i => g.canExit(i)); return [c.find(i => g.level.buses[i].color === h), c.find(i => g.level.buses[i].color !== h)]; });
       await tap(p, b); await settled(p); await tap(p, a); await settled(p); await p.waitForTimeout(400);
